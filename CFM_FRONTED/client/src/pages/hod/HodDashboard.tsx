@@ -9,7 +9,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { authFetch } from "@/utils/authFetch";
 import {
   getOverview,
-  getFacultyPerformance
+  getFacultyPerformance,
+  getWeeklyEngagement
 } from "@/api/hodApi";
 
 import {
@@ -108,35 +109,30 @@ export default function HodDashboardPage() {
   const loadDashboardData = async () => {
     try {
       setLoading(true);
-      const [overview, performance] = await Promise.all([
+      const [overview, performance, engagement] = await Promise.all([
         getOverview(),
         getFacultyPerformance(),
+        getWeeklyEngagement()
       ]);
 
-      // Set stats directly from overview
+      // Set stats directly from overview/engagement
       setStats({
         teacherCount: overview.totalTeachers,
         totalCourses: overview.totalCourses,
         totalFiles: performance.reduce((acc: number, t: any) => acc + (t.totalUploads || 0), 0),
         pendingApprovals: overview.pendingApprovals,
-        activityPercent: overview.activityPercent || 0
+        activityPercent: engagement.percentChange || overview.activityPercent || 0
       });
 
-      setEngagementData(overview.weeklyEngagementData || []);
+      setEngagementData(engagement.weeklyEngagementData || overview.weeklyEngagementData || []);
       setCourseBreakdown(overview.courseDistribution || []);
       setTeachers(performance || []);
 
-      // The pending approvals state is still needed for the table,
-      // but the count is now from overview.pendingApprovals
-      // We still need to fetch the detailed list if it's not part of overview
-      // Assuming overview.pendingApprovals is just a count, and we need details for the table.
-      // If overview also returns the list, this block can be removed.
       try {
         const approvalsRes = await authFetch("/api/hod/pending-approvals");
         if (approvalsRes.ok) {
           const approvalsData = await approvalsRes.json();
           setPendingApprovals(Array.isArray(approvalsData) ? approvalsData : []);
-          // The count is already set from overview, so no need to update stats here.
         }
       } catch { }
 
@@ -253,9 +249,13 @@ export default function HodDashboardPage() {
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 Weekly Engagement
-                <Badge variant="outline">
-                  <TrendingUp className="h-3 w-3 mr-1" />
-                  +{stats.activityPercent}%
+                <Badge variant={stats.activityPercent >= 0 ? "outline" : "destructive"}>
+                  {stats.activityPercent >= 0 ? (
+                    <TrendingUp className="h-3 w-3 mr-1 text-green-500" />
+                  ) : (
+                    <TrendingUp className="h-3 w-3 mr-1 rotate-180" />
+                  )}
+                  {stats.activityPercent >= 0 ? "+" : ""}{stats.activityPercent}%
                 </Badge>
               </CardTitle>
             </CardHeader>

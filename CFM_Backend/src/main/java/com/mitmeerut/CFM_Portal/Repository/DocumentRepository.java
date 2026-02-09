@@ -17,4 +17,7 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
 
   @Query("SELECT COALESCE(SUM(d.fileSize), 0) FROM Document d")
   Long getTotalStorageUsed();
+
+  @Query("SELECT COUNT(d) FROM Document d WHERE d.uploadedBy.department.id = :deptId AND d.uploadedAt >= :start AND d.uploadedAt <= :end")
+  long countByDepartmentAndInterval(Long deptId, java.time.LocalDateTime start, java.time.LocalDateTime end);
 }

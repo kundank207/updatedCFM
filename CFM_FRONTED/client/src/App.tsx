@@ -43,6 +43,8 @@ import DepartmentManagementPage from "./pages/hod/AddCoursePage";
 import HodApprovalsPage from "@/pages/hod/HodApprovals";
 import HodCourseReviewPage from "@/pages/hod/HodCourseReview";
 import HodTeachersPage from "@/pages/hod/HodTeachers";
+import HodTeacherActivityPage from "@/pages/hod/HodTeacherActivity";
+import HodMissingCoveragePage from "@/pages/hod/HodMissingCoverage";
 import HodTemplateBuilderPage from "@/pages/hod/HodTemplateBuilder";
 import HodCommentsPage from "@/pages/hod/HodComments";
 import HodSettingsPage from "@/pages/hod/HodSettings";
@@ -70,6 +72,7 @@ import SubjectHeadSubjectsPage from "@/pages/subjectHead/SubjectHeadSubjects";
 import SubjectHeadReviewsPage from "@/pages/subjectHead/SubjectHeadReviews";
 import SubjectHeadCommentsPage from "@/pages/subjectHead/SubjectHeadComments";
 import SubjectHeadSettingsPage from "@/pages/subjectHead/SubjectHeadSettings";
+import SubjectHeadReportsPage from "@/pages/subjectHead/ReportsPage";
 
 /* ===================== FALLBACK ===================== */
 import NotFound from "@/pages/not-found";
@@ -143,6 +146,8 @@ function Router() {
         <Route path="department-faculty" element={<DepartmentFacultyPage />} />
         <Route path="department-management" element={<DepartmentManagementPage />} />
         <Route path="teachers" element={<HodTeachersPage />} />
+        <Route path="teacher-activity/:teacherId" element={<HodTeacherActivityPage />} />
+        <Route path="missing-coverage" element={<HodMissingCoveragePage />} />
         <Route path="templates" element={<HodTemplateBuilderPage />} />
         <Route path="comments" element={<HodCommentsPage />} />
         <Route path="settings" element={<HodSettingsPage />} />
@@ -167,7 +172,7 @@ function Router() {
         <Route path="review/:courseFileId" element={<SubjectHeadCourseReviewPage />} />
         <Route path="courses" element={<SubjectHeadSubjectsPage />} />
         <Route path="history" element={<SubjectHeadReviewsPage />} />
-        <Route path="reports" element={<ReportsPage />} />
+        <Route path="reports" element={<SubjectHeadReportsPage />} />
         {/* Permission-gated routes */}
         <Route path="approvals" element={<HodApprovalsPage />} />
         <Route path="files" element={<FilesPage />} />

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarHeader } from "./SidebarHeader";
+import { UserAvatar } from "../common/UserAvatar";
 
 // All possible sidebar items with permission requirements
 const subjectHeadItems = [
@@ -31,7 +32,7 @@ const subjectHeadItems = [
   { icon: FileText, label: "Course Files", href: "/subject-head/files", requiredPermission: "create_course_file" },
   { icon: User, label: "Faculty List", href: "/subject-head/faculty-list", requiredPermission: "manage_dept" },
   { icon: Plus, label: "Add Course", href: "/subject-head/add-course", requiredPermission: "manage_dept" },
-  { icon: BarChart2, label: "Reports", href: "/subject-head/reports", requiredPermission: "view_reports" },
+  { icon: BarChart2, label: "Reports", href: "/subject-head/reports", requiredPermission: null },
   // Always visible
   { icon: MessageSquare, label: "Comments", href: "/subject-head/comments", requiredPermission: null },
   { icon: Settings, label: "Settings", href: "/subject-head/settings", requiredPermission: null },
@@ -39,6 +40,8 @@ const subjectHeadItems = [
 
 interface ProfileData {
   name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   departmentName?: string;
   profileImageUrl?: string | null;
@@ -84,13 +87,7 @@ export function SubjectHeadSidebar() {
     }
   };
 
-  const getInitials = (name?: string) => {
-    if (!name) return user?.username?.substring(0, 2).toUpperCase() || "US";
-    const parts = name.split(" ");
-    return parts.length >= 2
-      ? (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
-      : name.substring(0, 2).toUpperCase();
-  };
+
 
   const handleSwitchToTeacher = () => {
     switchRole("TEACHER");
@@ -137,13 +134,12 @@ export function SubjectHeadSidebar() {
       {/* User Info + Help Email at Bottom */}
       <div className="p-4 border-t border-sidebar-border/50 space-y-3">
         <div className="flex items-center gap-3 px-2">
-          <div className="h-9 w-9 rounded-full bg-primary/20 flex items-center justify-center text-xs font-bold overflow-hidden">
-            {profile?.profileImageUrl ? (
-              <img src={profile.profileImageUrl} alt="Profile" className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-primary">{getInitials(profile?.name)}</span>
-            )}
-          </div>
+          <UserAvatar
+            firstName={profile?.firstName}
+            lastName={profile?.lastName}
+            imageUrl={profile?.profileImageUrl}
+            size="sm"
+          />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">{profile?.name || user?.username || "User"}</p>
             <p className="text-xs text-muted-foreground truncate">{profile?.email || user?.email || "user@example.com"}</p>

@@ -10,39 +10,41 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useEffect, useState } from "react";
 import { authFetch } from "@/utils/authFetch";
 import { RoleSwitcher } from "./RoleSwitcher";
+import { UserAvatar } from "../common/UserAvatar";
 
 export function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { isDark, toggleDark } = useTheme();
+  const [profile, setProfile] = useState<any>(null);
   const [profileImage, setProfileImage] = useState<string | null>(null);
 
   useEffect(() => {
-    loadProfileImage();
-    window.addEventListener("profile-updated", loadProfileImage);
+    loadProfile();
+    window.addEventListener("profile-updated", loadProfile);
     return () => {
-      window.removeEventListener("profile-updated", loadProfileImage);
+      window.removeEventListener("profile-updated", loadProfile);
     };
   }, []);
 
-  const loadProfileImage = async () => {
+  const loadProfile = async () => {
     try {
       const res = await authFetch("/api/profile");
       if (res.ok) {
         const data = await res.json();
+        setProfile(data);
         if (data.profileImageUrl) {
           setProfileImage(data.profileImageUrl);
         }
       }
     } catch (error) {
-      console.error("Failed to load profile image", error);
+      console.error("Failed to load profile", error);
     }
   };
 
@@ -59,14 +61,7 @@ export function Header({ onMenuClick }: { onMenuClick: () => void }) {
     else navigate("/teacher/settings");
   };
 
-  const getInitials = (name?: string) => {
-    if (!name) return "??";
-    const parts = name.split(" ");
-    if (parts.length >= 2) {
-      return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
-    }
-    return name.substring(0, 2).toUpperCase();
-  };
+
 
   return (
     <header className="h-16 border-b bg-background px-6 flex items-center justify-between sticky top-0 z-30">
@@ -103,21 +98,25 @@ export function Header({ onMenuClick }: { onMenuClick: () => void }) {
         {/* Notifications */}
         <NotificationDropdown />
 
+
+
         {/* Profile */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="relative h-9 w-9 rounded-full">
-              <Avatar className="h-9 w-9 border border-border">
-                <AvatarImage src={profileImage || undefined} alt={user?.username} />
-                <AvatarFallback>{getInitials(user?.username)}</AvatarFallback>
-              </Avatar>
+              <UserAvatar
+                firstName={profile?.firstName}
+                lastName={profile?.lastName}
+                imageUrl={profileImage}
+                size="sm"
+              />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56" align="end" forceMount>
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium leading-none">{user?.username}</p>
-                <p className="text-xs leading-none text-muted-foreground">{user?.email}</p>
+                <p className="text-sm font-medium leading-none">{profile?.name || user?.username}</p>
+                <p className="text-xs leading-none text-muted-foreground">{profile?.email || user?.email}</p>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

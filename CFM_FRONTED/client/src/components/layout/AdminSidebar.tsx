@@ -5,9 +5,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useState } from "react";
 import { authFetch } from "@/utils/authFetch";
 import { Mail } from "lucide-react";
+import { UserAvatar } from "../common/UserAvatar";
 
 interface ProfileData {
   name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   profileImageUrl?: string | null;
   username: string;
@@ -53,13 +56,7 @@ export function AdminSidebar({ className }: { className?: string }) {
     }
   };
 
-  const getInitials = (name?: string) => {
-    if (!name) return user?.username?.substring(0, 2).toUpperCase() || "AD";
-    const parts = name.split(" ");
-    return parts.length >= 2
-      ? (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
-      : name.substring(0, 2).toUpperCase();
-  };
+
 
   // Filter based on hasPermission
   const filteredItems = adminSidebarItems.filter(item => {
@@ -117,13 +114,12 @@ export function AdminSidebar({ className }: { className?: string }) {
       {/* User Info + Help Email at Bottom */}
       <div className="p-4 border-t border-slate-800 space-y-3">
         <div className="flex items-center gap-3 px-2">
-          <div className="h-9 w-9 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold overflow-hidden">
-            {profile?.profileImageUrl ? (
-              <img src={profile.profileImageUrl} alt="Profile" className="h-full w-full object-cover" />
-            ) : (
-              <span>{getInitials(profile?.name)}</span>
-            )}
-          </div>
+          <UserAvatar
+            firstName={profile?.firstName}
+            lastName={profile?.lastName}
+            imageUrl={profile?.profileImageUrl}
+            size="sm"
+          />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">{profile?.name || profile?.username || user?.username || "Admin"}</p>
             <p className="text-xs text-slate-500 truncate">{profile?.email || user?.email || "admin@example.com"}</p>

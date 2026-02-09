@@ -12,6 +12,8 @@ public interface CourseFileRepository extends JpaRepository<CourseFile, Long> {
 
         List<CourseFile> findByCreatedById(Long teacherId);
 
+        List<CourseFile> findByCourse_Id(Long courseId);
+
         List<CourseFile> findByStatus(String status);
 
         List<CourseFile> findByStatusIn(List<String> statuses);
@@ -44,4 +46,8 @@ public interface CourseFileRepository extends JpaRepository<CourseFile, Long> {
                         "AND ct.academicYear = cf.academicYear " +
                         "AND (cf.status = 'SUBMITTED' OR cf.status = 'PENDING_SUBJECT_HEAD')")
         List<CourseFile> findPendingForSubjectHead(@Param("subjectHeadId") Long subjectHeadId);
+
+        @Query("SELECT COUNT(cf) FROM CourseFile cf JOIN Program p ON cf.course.programId = p.id WHERE p.department.id = :deptId AND cf.createdAt >= :start AND cf.createdAt <= :end")
+        long countByDepartmentAndInterval(@Param("deptId") Long deptId, @Param("start") java.time.LocalDateTime start,
+                        @Param("end") java.time.LocalDateTime end);
 }

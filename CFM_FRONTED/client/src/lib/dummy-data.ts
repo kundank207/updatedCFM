@@ -177,7 +177,7 @@ export const sidebarItems = [
   { icon: User, label: "Faculty List", href: "faculty-list", requiredPermission: "manage_dept" },
   { icon: Plus, label: "Add Course", href: "add-course", requiredPermission: "manage_dept" },
   { icon: FileText, label: "Assign Course", href: "assign-course", requiredPermission: "manage_dept" },
-  { icon: BarChart2, label: "Reports", href: "reports", requiredPermission: "view_reports" },
+  { icon: BarChart2, label: "Reports", href: "reports", requiredPermission: null },
   // Always visible
   { icon: MessageSquare, label: "Comments", href: "comments", requiredPermission: null },
   { icon: Settings, label: "Settings", href: "settings", requiredPermission: null },

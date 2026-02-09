@@ -56,8 +56,23 @@ public class UserProfileController {
         User user = userDetails.getUser();
 
         Map<String, Object> profile = new HashMap<>();
+        String fullName = teacher != null ? teacher.getName() : user.getUsername();
         profile.put("id", teacher != null ? teacher.getId() : user.getId());
-        profile.put("name", teacher != null ? teacher.getName() : user.getUsername());
+        profile.put("name", fullName);
+
+        // Split name into first and last for personalized UI
+        String firstName = "";
+        String lastName = "";
+        if (fullName != null && !fullName.trim().isEmpty()) {
+            String[] parts = fullName.trim().split("\\s+");
+            firstName = parts[0];
+            if (parts.length > 1) {
+                lastName = parts[parts.length - 1]; // Use last part as last name
+            }
+        }
+        profile.put("firstName", firstName);
+        profile.put("lastName", lastName);
+
         profile.put("email", teacher != null ? teacher.getEmailOfficial() : user.getEmail());
         profile.put("designation", teacher != null ? teacher.getDesignation() : "Admin");
         profile.put("employeeCode", teacher != null ? teacher.getEmployeeCode() : null);
