@@ -69,57 +69,129 @@ export default function AdminProgramsPage() {
   }, []);
 
   /* ================= PROGRAM ================= */
+  /* ================= PROGRAM ================= */
   const saveProgram = async () => {
-    editProgram
-      ? await updateProgram(programForm.id, programForm)
-      : await createProgram(programForm);
+    try {
+      const res = editProgram
+        ? await updateProgram(programForm.id, programForm)
+        : await createProgram(programForm);
 
-    toast({ title: editProgram ? "Program Updated" : "Program Added" });
-    setOpenProgram(false);
-    setEditProgram(false);
-    setPrograms(toArray(await getPrograms()));
+      if (!res.ok) {
+        try {
+          const err = await res.json();
+          throw new Error(err.message || "Failed to save program");
+        } catch (parsingErr) {
+          throw new Error("Failed to save program (Server Error)");
+        }
+      }
+
+      toast({ title: editProgram ? "Program Updated" : "Program Added" });
+      setOpenProgram(false);
+      setEditProgram(false);
+      setPrograms(toArray(await getPrograms()));
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message || "Operation failed", variant: "destructive" });
+    }
   };
 
   const removeProgram = async (id: number) => {
-    await deleteProgram(id);
-    toast({ title: "Program Deleted" });
-    setPrograms(toArray(await getPrograms()));
+    try {
+      const res = await deleteProgram(id);
+      if (!res.ok) throw new Error("Failed to delete");
+      toast({ title: "Program Deleted" });
+      setPrograms(toArray(await getPrograms()));
+    } catch (e) {
+      toast({ title: "Error", description: "Delete failed", variant: "destructive" });
+    }
   };
 
   /* ================= BRANCH ================= */
   const saveBranch = async () => {
-    await createBranch(branchForm);
-    toast({ title: "Branch Added" });
-    setOpenBranch(false);
-    setBranchForm({ name: "", code: "", program_id: "" });
-    setAllBranches(toArray(await getAllBranches()));
+    try {
+      if (!branchForm.program_id) {
+        toast({ title: "Validation Error", description: "Program is required", variant: "destructive" });
+        return;
+      }
+
+      // Convert to DTO format (camelCase)
+      const payload = {
+        name: branchForm.name,
+        code: branchForm.code,
+        programId: Number(branchForm.program_id)
+      };
+
+      const res = await createBranch(payload);
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Failed to create branch");
+      }
+
+      toast({ title: "Branch Added" });
+      setOpenBranch(false);
+      setBranchForm({ name: "", code: "", program_id: "" });
+      setAllBranches(toArray(await getAllBranches()));
+    } catch (e: any) {
+      toast({
+        title: "Error",
+        description: e.message || "Failed to save branch",
+        variant: "destructive"
+      });
+    }
   };
 
   const removeBranch = async (id: number) => {
-    await deleteBranch(id);
-    toast({ title: "Branch Deleted" });
-    setAllBranches(toArray(await getAllBranches()));
+    try {
+      const res = await deleteBranch(id);
+      if (!res.ok) throw new Error("Failed to delete");
+
+      toast({ title: "Branch Deleted" });
+      setAllBranches(toArray(await getAllBranches()));
+    } catch (e) {
+      toast({ title: "Error", description: "Delete failed", variant: "destructive" });
+    }
   };
 
   /* ================= SEMESTER ================= */
   const loadSemesterBranches = async (programId: number) => {
     if (!programId) return setSemesterBranches([]);
-    setSemesterBranches(toArray(await getBranches(programId)));
+    const res = await getBranches(programId);
+    setSemesterBranches(toArray(res)); // getBranches assumes direct data return in current api wrapper but let's be safe. Wait, api wrapper returns data or [] already?
+    // Checking api wrapper: getBranches returns array. 
   };
 
   const saveSemester = async () => {
-    await createSemester(semesterForm);
-    toast({ title: "Semester Added" });
-    setOpenSemester(false);
-    setSemesterForm({ semester_number: "", label: "", program_id: "", branch_id: "" });
-    setSemesterBranches([]);
-    setAllSemesters(toArray(await getAllSemesters()));
+    try {
+      const res = await createSemester(semesterForm);
+      // createSemester returns Response object? No, check api/semesterApi.ts.
+      // Assuming it's consistent with others. If it returns parsed data, logic differs.
+      // checking api/semesterApi.ts... "return authFetch..."
+      // Yes, it returns Response.
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Failed to save semester");
+      }
+
+      toast({ title: "Semester Added" });
+      setOpenSemester(false);
+      setSemesterForm({ semester_number: "", label: "", program_id: "", branch_id: "" });
+      setSemesterBranches([]);
+      setAllSemesters(toArray(await getAllSemesters()));
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    }
   };
 
   const removeSemester = async (id: number) => {
-    await deleteSemester(id);
-    toast({ title: "Semester Deleted" });
-    setAllSemesters(toArray(await getAllSemesters()));
+    try {
+      const res = await deleteSemester(id);
+      if (!res.ok) throw new Error("Failed to delete");
+      toast({ title: "Semester Deleted" });
+      setAllSemesters(toArray(await getAllSemesters()));
+    } catch (e) {
+      toast({ title: "Error", description: "Delete failed", variant: "destructive" });
+    }
   };
 
   /* ================= UI ================= */

@@ -49,8 +49,9 @@ public class CourseFileServiceImpl implements CourseFileService {
     @Override
     public CourseFile createCourseFile(com.mitmeerut.CFM_Portal.dto.CreateCourseFileRequest request,
             CustomUserDetails user) {
-        if (user.getRole() != User.userRole.TEACHER) {
-            throw new RuntimeException("only teacher can create course file");
+        User.userRole role = user.getRole();
+        if (role != User.userRole.TEACHER && role != User.userRole.HOD && role != User.userRole.SUBJECTHEAD) {
+            throw new RuntimeException("Only Teacher, HOD, or Subject Head can create course file");
         }
         Teacher teacher = user.getTeacher();
         if (teacher == null || teacher.getDepartment() == null) {
@@ -123,11 +124,13 @@ public class CourseFileServiceImpl implements CourseFileService {
         CourseFile file = courseFileRepo.findById(fileId)
                 .orElseThrow(() -> new RuntimeException("File not found"));
 
-        if (!"DRAFT".equals(file.getStatus()) && !"REJECTED".equals(file.getStatus())) {
+        if (!"DRAFT".equals(file.getStatus()) && !"REJECTED".equals(file.getStatus())
+                && !"RETURNED_BY_SUBJECT_HEAD".equals(file.getStatus())) {
             throw new IllegalStateException("File cannot be submitted from status: " + file.getStatus());
         }
 
-        file.setStatus("PENDING_SUBJECT_HEAD");
+        // Standardize on SUBMITTED for consistency with ApprovalController
+        file.setStatus("SUBMITTED");
         return courseFileRepo.save(file);
     }
 
@@ -136,18 +139,21 @@ public class CourseFileServiceImpl implements CourseFileService {
         CourseFile file = courseFileRepo.findById(fileId)
                 .orElseThrow(() -> new RuntimeException("File not found"));
 
-        if (!"PENDING_SUBJECT_HEAD".equals(file.getStatus())) {
-            throw new IllegalStateException("File is not pending Subject Head approval");
+        // Allow both statuses for backward compatibility
+        if (!"PENDING_SUBJECT_HEAD".equals(file.getStatus()) && !"SUBMITTED".equals(file.getStatus())) {
+            throw new IllegalStateException(
+                    "File is not pending Subject Head approval (Current Status: " + file.getStatus() + ")");
         }
 
-        // Strict Check: Is this user the Subject Head for THIS course & section?
+        // Strict Check: Is this user the Subject Head for THIS course (ignoring
+        // section)?
         Teacher subjectHead = teacherRepo.findById(subjectHeadId)
                 .orElseThrow(() -> new RuntimeException("Subject Head Teacher not found"));
 
-        List<CourseTeacher> assignments = courseTeacherRepo.findSubjectHeadByCourseAndSection(
+        // Use new repo method that ignores section
+        List<CourseTeacher> assignments = courseTeacherRepo.findSubjectHeadByCourse(
                 file.getCourse().getId(),
-                file.getAcademicYear(),
-                file.getSection());
+                file.getAcademicYear());
 
         boolean isAuthorized = assignments.stream()
                 .anyMatch(ct -> ct.getTeacher().getId().equals(subjectHead.getId()));
@@ -157,6 +163,12 @@ public class CourseFileServiceImpl implements CourseFileService {
         }
 
         file.setStatus("PENDING_HOD");
+        // Also update status to verify "UNDER_REVIEW_HOD" used elsewhere?
+        // ApprovalController uses "UNDER_REVIEW_HOD". CourseFileService uses
+        // "PENDING_HOD".
+        // Let's standardize on "UNDER_REVIEW_HOD" to match ApprovalController logic
+        // which is newer.
+        file.setStatus("UNDER_REVIEW_HOD");
         return courseFileRepo.save(file);
     }
 
@@ -165,7 +177,7 @@ public class CourseFileServiceImpl implements CourseFileService {
         CourseFile file = courseFileRepo.findById(fileId)
                 .orElseThrow(() -> new RuntimeException("File not found"));
 
-        if (!"PENDING_HOD".equals(file.getStatus())) {
+        if (!"PENDING_HOD".equals(file.getStatus()) && !"UNDER_REVIEW_HOD".equals(file.getStatus())) {
             throw new IllegalStateException("File is not pending HOD approval");
         }
 

@@ -32,10 +32,16 @@ public interface CourseFileRepository extends JpaRepository<CourseFile, Long> {
 
         // Find course files pending approval for a specific Subject Head
         // Returns files where the user is assigned as Subject Head for that course
+        // Find course files pending approval for a specific Subject Head
+        // Returns files where the user is assigned as Subject Head for that course
+        // Find course files pending approval for a specific Subject Head
+        // Returns files where the user is assigned as Subject Head for THAT course
+        // (regardless of section)
         @Query("SELECT DISTINCT cf FROM CourseFile cf " +
                         "JOIN CourseTeacher ct ON cf.course.id = ct.course.id " +
                         "WHERE ct.teacher.id = :subjectHeadId " +
                         "AND ct.isSubjectHead = true " +
-                        "AND cf.status = 'SUBMITTED'")
+                        "AND ct.academicYear = cf.academicYear " +
+                        "AND (cf.status = 'SUBMITTED' OR cf.status = 'PENDING_SUBJECT_HEAD')")
         List<CourseFile> findPendingForSubjectHead(@Param("subjectHeadId") Long subjectHeadId);
 }

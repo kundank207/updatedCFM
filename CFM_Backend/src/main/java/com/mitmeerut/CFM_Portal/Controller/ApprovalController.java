@@ -4,10 +4,11 @@ import com.mitmeerut.CFM_Portal.Model.*;
 import com.mitmeerut.CFM_Portal.Repository.ApprovalRepository;
 import com.mitmeerut.CFM_Portal.Repository.CourseFileRepository;
 import com.mitmeerut.CFM_Portal.Repository.CommentRepository;
+import com.mitmeerut.CFM_Portal.Repository.CourseTeacherRepository;
 import com.mitmeerut.CFM_Portal.Repository.UserRepository;
 import com.mitmeerut.CFM_Portal.Service.NotificationHelperService;
 import com.mitmeerut.CFM_Portal.security.user.CustomUserDetails;
-import org.springframework.beans.factory.annotation.Autowired;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -28,17 +29,20 @@ public class ApprovalController {
     private final CourseFileRepository courseFileRepository;
     private final ApprovalRepository approvalRepository;
     private final CommentRepository commentRepository;
+    private final CourseTeacherRepository courseTeacherRepository;
     private final NotificationHelperService notificationHelper;
     private final UserRepository userRepository;
 
     public ApprovalController(CourseFileRepository courseFileRepository,
             ApprovalRepository approvalRepository,
             CommentRepository commentRepository,
+            CourseTeacherRepository courseTeacherRepository,
             NotificationHelperService notificationHelper,
             UserRepository userRepository) {
         this.courseFileRepository = courseFileRepository;
         this.approvalRepository = approvalRepository;
         this.commentRepository = commentRepository;
+        this.courseTeacherRepository = courseTeacherRepository;
         this.notificationHelper = notificationHelper;
         this.userRepository = userRepository;
     }
@@ -74,6 +78,37 @@ public class ApprovalController {
         // Update status
         courseFile.setStatus("SUBMITTED");
         courseFileRepository.save(courseFile);
+
+        // --- NEW: NOTIFY PRIMARY SUBJECT HEAD ONLY ---
+        try {
+            List<CourseTeacher> subjectHeads = courseTeacherRepository
+                    .findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
+                            courseFile.getCourse().getId(), courseFile.getAcademicYear());
+
+            if (!subjectHeads.isEmpty()) {
+                // Pick Primary Subject Head (Max ID)
+                CourseTeacher primarySH = subjectHeads.stream()
+                        .max((a, b) -> a.getId().compareTo(b.getId()))
+                        .orElse(null);
+
+                if (primarySH != null) {
+                    com.mitmeerut.CFM_Portal.Model.User shUser = userRepository
+                            .findByTeacher_Id(primarySH.getTeacher().getId())
+                            .orElse(null);
+                    if (shUser != null) {
+                        notificationHelper.notifyFileSubmitted(shUser, user.getTeacher().getName(),
+                                courseFile.getCourse().getCode(), courseFile.getId());
+                        System.out.println("DEBUG: Notification sent to Primary Subject Head: "
+                                + primarySH.getTeacher().getName());
+                    }
+                }
+            } else {
+                System.out.println("DEBUG: No Subject Head found for course " + courseFile.getCourse().getCode());
+            }
+        } catch (Exception e) {
+            System.err.println("Error sending notification to Subject Head: " + e.getMessage());
+        }
+        // ---------------------------------------------
 
         Map<String, Object> response = new HashMap<>();
         response.put("message", "Course file submitted successfully");
@@ -147,6 +182,35 @@ public class ApprovalController {
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (CourseFile cf : pendingFiles) {
+            // FIX 1: Filter by Primary Subject Head (as before)
+            try {
+                List<CourseTeacher> subjectHeads = courseTeacherRepository
+                        .findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
+                                cf.getCourse().getId(), cf.getAcademicYear());
+
+                if (subjectHeads.isEmpty()) {
+                    continue; // Should not happen if query found it
+                }
+
+                CourseTeacher primarySH = subjectHeads.stream()
+                        .max((a, b) -> a.getId().compareTo(b.getId()))
+                        .orElse(null);
+
+                if (primarySH != null && !primarySH.getTeacher().getId().equals(teacher.getId())) {
+                    System.out.println("DEBUG: Filtering out file " + cf.getId() + " because user " + teacher.getName()
+                            + " is NOT the primary Subject Head");
+                    continue;
+                }
+            } catch (Exception e) {
+                System.err.println("Error filtering Subject Head duplicates: " + e.getMessage());
+            }
+
+            // FIX 2: Ensure we don't show files that are already past Subject Head stage
+            // (Double check status, though repository query should handle this)
+            if (!"SUBMITTED".equals(cf.getStatus()) && !"PENDING_SUBJECT_HEAD".equals(cf.getStatus())) {
+                continue;
+            }
+
             Map<String, Object> item = new HashMap<>();
             item.put("id", cf.getId());
             item.put("courseFileId", cf.getId());
@@ -165,7 +229,7 @@ public class ApprovalController {
     }
 
     /**
-     * Get courses assigned to Subject Head (all courses in department)
+     * Get courses supervised by Subject Head
      */
     @GetMapping("/subject-head/assigned-courses")
     public ResponseEntity<List<Map<String, Object>>> getSubjectHeadAssignedCourses(
@@ -177,10 +241,37 @@ public class ApprovalController {
         }
 
         Long departmentId = teacher.getDepartment().getId();
-        List<CourseFile> allFiles = courseFileRepository.findByDepartmentId(departmentId);
+        // Fetch all files in the department - we will sub-filter them by supervision
+        List<CourseFile> allDepartmentFiles = courseFileRepository.findByDepartmentId(departmentId);
 
         List<Map<String, Object>> result = new ArrayList<>();
-        for (CourseFile cf : allFiles) {
+        for (CourseFile cf : allDepartmentFiles) {
+            try {
+                // Find all Subject Heads for this specific Course and Year
+                List<CourseTeacher> subjectHeads = courseTeacherRepository
+                        .findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
+                                cf.getCourse().getId(), cf.getAcademicYear());
+
+                if (subjectHeads.isEmpty()) {
+                    continue;
+                }
+
+                // Identify the 'Primary' Subject Head (Highest ID)
+                CourseTeacher primarySH = subjectHeads.stream()
+                        .max((a, b) -> a.getId().compareTo(b.getId()))
+                        .orElse(null);
+
+                // If "I" am not the primary supervisor for this file, skip it.
+                // This ensures Karan only sees Java and Santosh only sees Python.
+                if (primarySH == null || !primarySH.getTeacher().getId().equals(teacher.getId())) {
+                    continue;
+                }
+            } catch (Exception e) {
+                System.err.println("Error filtering supervised courses: " + e.getMessage());
+                // In case of error, we default to hidden for safety
+                continue;
+            }
+
             Map<String, Object> item = new HashMap<>();
             item.put("id", cf.getId());
             item.put("courseCode", cf.getCourse().getCode());

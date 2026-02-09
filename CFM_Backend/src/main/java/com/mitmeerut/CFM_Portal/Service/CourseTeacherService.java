@@ -76,6 +76,22 @@ public class CourseTeacherService {
         ct.setSection(dto.getSection());
         ct.setIsSubjectHead(dto.getIsSubjectHead() != null ? dto.getIsSubjectHead() : false);
 
+        // Check for existing Subject Head if new assignment is marked as Subject Head
+        if (dto.getIsSubjectHead() != null && dto.getIsSubjectHead()) {
+            List<CourseTeacher> existingSH = courseTeacherRepo.findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
+                    dto.getCourseId(), dto.getAcademicYear());
+            for (CourseTeacher sh : existingSH) {
+                // Skip if somehow the same teacher is already assigned (although
+                // existsBy... check handles this)
+                if (!sh.getTeacher().getId().equals(teacher.getId())) {
+                    System.out.println("DEBUG SERVICE: Upgrading Subject Head. Removing role from Teacher ID: "
+                            + sh.getTeacher().getId());
+                    sh.setIsSubjectHead(false);
+                    courseTeacherRepo.save(sh);
+                }
+            }
+        }
+
         System.out.println("DEBUG SERVICE: Saving assignment...");
         courseTeacherRepo.save(ct);
         System.out.println("DEBUG SERVICE: Assignment saved.");
@@ -135,6 +151,20 @@ public class CourseTeacherService {
         }
 
         if (dto.getIsSubjectHead() != null) {
+            // If setting as Subject Head, ensure no one else is Subject Head for this
+            // course/AY
+            if (dto.getIsSubjectHead()) {
+                List<CourseTeacher> existingSH = courseTeacherRepo.findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
+                        ct.getCourse().getId(), ct.getAcademicYear());
+                for (CourseTeacher sh : existingSH) {
+                    if (!sh.getId().equals(ct.getId())) { // Don't modify the current record being updated
+                        System.out.println("DEBUG SERVICE: Upgrading Subject Head. Removing role from Teacher ID: "
+                                + sh.getTeacher().getId());
+                        sh.setIsSubjectHead(false);
+                        courseTeacherRepo.save(sh);
+                    }
+                }
+            }
             ct.setIsSubjectHead(dto.getIsSubjectHead());
         }
 

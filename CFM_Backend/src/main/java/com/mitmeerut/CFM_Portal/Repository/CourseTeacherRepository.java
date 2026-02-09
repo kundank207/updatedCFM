@@ -27,10 +27,16 @@ public interface CourseTeacherRepository extends JpaRepository<CourseTeacher, Lo
         List<CourseTeacher> findSubjectHeadByCourseAndSection(@Param("courseId") Long courseId,
                         @Param("academicYear") String academicYear, @Param("section") String section);
 
+        @Query("SELECT ct FROM CourseTeacher ct WHERE ct.course.id = :courseId AND ct.isSubjectHead = true AND ct.academicYear = :academicYear")
+        List<CourseTeacher> findSubjectHeadByCourse(@Param("courseId") Long courseId,
+                        @Param("academicYear") String academicYear);
+
         @Query("""
                             SELECT ct
                             FROM CourseTeacher ct
                             WHERE ct.teacher.id = :teacherId AND ct.isSubjectHead = true
                         """)
         List<CourseTeacher> findSubjectHeadAssignmentsByTeacherId(@Param("teacherId") Long teacherId);
+
+        List<CourseTeacher> findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(Long courseId, String academicYear);
 }
