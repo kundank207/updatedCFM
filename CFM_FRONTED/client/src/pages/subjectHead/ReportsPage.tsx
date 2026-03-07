@@ -147,36 +147,36 @@ export default function SubjectHeadReportsPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-4 print:grid-cols-4">
-                <Card className="bg-primary/5 border-primary/20 shadow-none">
+                <Card className="bg-blue-50/50 dark:bg-blue-950/10 border-blue-100 dark:border-blue-900 shadow-none">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-xs font-semibold uppercase text-muted-foreground">Total Courses</CardTitle>
+                        <CardTitle className="text-[10px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">Total Courses</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <p className="text-3xl font-bold">{summary?.totalFiles || 0}</p>
+                        <p className="text-3xl font-bold text-blue-700">{summary?.totalFiles || 0}</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-yellow-500/5 border-yellow-500/20 shadow-none">
+                <Card className="bg-amber-50/50 dark:bg-amber-950/10 border-amber-100 dark:border-amber-900 shadow-none">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-xs font-semibold uppercase text-muted-foreground">Pending Review</CardTitle>
+                        <CardTitle className="text-[10px] font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400">Pending Review</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <p className="text-3xl font-bold text-yellow-600">{summary?.pendingFiles || 0}</p>
+                        <p className="text-3xl font-bold text-amber-700">{summary?.pendingFiles || 0}</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-green-500/5 border-green-500/20 shadow-none">
+                <Card className="bg-emerald-50/50 dark:bg-emerald-950/10 border-emerald-100 dark:border-emerald-900 shadow-none">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-xs font-semibold uppercase text-muted-foreground">Approved</CardTitle>
+                        <CardTitle className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">Approved</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <p className="text-3xl font-bold text-green-600">{summary?.approvedFiles || 0}</p>
+                        <p className="text-3xl font-bold text-emerald-700">{summary?.approvedFiles || 0}</p>
                     </CardContent>
                 </Card>
-                <Card className="bg-blue-500/5 border-blue-500/20 shadow-none">
+                <Card className="bg-indigo-50/50 dark:bg-indigo-950/10 border-indigo-100 dark:border-indigo-900 shadow-none">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-xs font-semibold uppercase text-muted-foreground">Total Uploads</CardTitle>
+                        <CardTitle className="text-[10px] font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Total Uploads</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <p className="text-3xl font-bold text-blue-600">{summary?.totalUploads || 0}</p>
+                        <p className="text-3xl font-bold text-indigo-700">{summary?.totalUploads || 0}</p>
                     </CardContent>
                 </Card>
             </div>
@@ -190,14 +190,43 @@ export default function SubjectHeadReportsPage() {
                         <div className="h-[300px]">
                             <ResponsiveContainer width="100%" height="100%">
                                 <BarChart data={monthlyData}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                                    <XAxis dataKey="month" fontSize={12} tickLine={false} axisLine={false} />
-                                    <YAxis fontSize={12} tickLine={false} axisLine={false} />
-                                    <Tooltip
-                                        cursor={{ fill: '#f3f4f6' }}
-                                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                    <defs>
+                                        <linearGradient id="subjectHeadMonthGradient" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stopColor="#2563eb" stopOpacity={0.8} />
+                                            <stop offset="100%" stopColor="#1e40af" stopOpacity={1} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.1} />
+                                    <XAxis
+                                        dataKey="month"
+                                        fontSize={12}
+                                        tickLine={false}
+                                        axisLine={false}
+                                        dy={10}
                                     />
-                                    <Bar dataKey="count" fill="#3B82F6" radius={[4, 4, 0, 0]} barSize={40} />
+                                    <YAxis
+                                        fontSize={12}
+                                        tickLine={false}
+                                        axisLine={false}
+                                        dx={-10}
+                                    />
+                                    <Tooltip
+                                        cursor={{ fill: 'rgba(37, 99, 235, 0.05)', radius: 8 }}
+                                        contentStyle={{
+                                            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                                            backdropFilter: 'blur(8px)',
+                                            borderRadius: '12px',
+                                            border: '1px solid rgba(255,255,255,0.2)',
+                                            boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                                        }}
+                                    />
+                                    <Bar
+                                        dataKey="count"
+                                        fill="url(#subjectHeadMonthGradient)"
+                                        radius={[6, 6, 0, 0]}
+                                        barSize={40}
+                                        animationDuration={1500}
+                                    />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -216,18 +245,37 @@ export default function SubjectHeadReportsPage() {
                                         data={fileTypeData}
                                         cx="50%"
                                         cy="50%"
-                                        innerRadius={60}
-                                        outerRadius={80}
-                                        paddingAngle={5}
+                                        innerRadius={70}
+                                        outerRadius={95}
+                                        paddingAngle={8}
                                         dataKey="count"
                                         nameKey="type"
+                                        stroke="none"
+                                        animationDuration={1500}
                                     >
                                         {fileTypeData.map((entry) => (
-                                            <Cell key={entry.type} fill={FILE_TYPE_COLORS[entry.type as keyof typeof FILE_TYPE_COLORS] || "#cbd5e1"} />
+                                            <Cell
+                                                key={entry.type}
+                                                fill={FILE_TYPE_COLORS[entry.type as keyof typeof FILE_TYPE_COLORS] || "#cbd5e1"}
+                                                className="hover:opacity-80 transition-opacity cursor-pointer"
+                                            />
                                         ))}
                                     </Pie>
-                                    <Tooltip />
-                                    <Legend verticalAlign="bottom" align="center" />
+                                    <Tooltip
+                                        contentStyle={{
+                                            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                                            backdropFilter: 'blur(8px)',
+                                            borderRadius: '12px',
+                                            border: '1px solid rgba(255,255,255,0.2)',
+                                            boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                                        }}
+                                    />
+                                    <Legend
+                                        verticalAlign="bottom"
+                                        height={36}
+                                        iconType="circle"
+                                        formatter={(value) => <span className="text-xs font-medium text-slate-600 uppercase tracking-tighter">{value}</span>}
+                                    />
                                 </PieChart>
                             </ResponsiveContainer>
                         </div>

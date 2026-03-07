@@ -45,6 +45,7 @@ public class TeacherServiceImpl implements TeacherService {
         return teacher;
     }
 
+    @Transactional
     public User updateUserAndTeacher(Long userId, FacultyUpdateRequest dto) {
 
         User user = userRepo.findById(userId)
@@ -56,9 +57,57 @@ public class TeacherServiceImpl implements TeacherService {
             throw new RuntimeException("Teacher not linked with this user");
         }
 
+        // Handle role name variations (e.g. SUBJECT_HEAD vs SUBJECTHEAD)
+        String newRoleStr = dto.getRole();
+        if ("SUBJECT_HEAD".equals(newRoleStr))
+            newRoleStr = "SUBJECTHEAD";
+
+        User.userRole newRole = User.userRole.valueOf(newRoleStr);
+        User.userRole oldRole = user.getRole();
+
+        // -------------------------------------------------------------------------
+        // HOD ASSIGNMENT LOGIC: Prevent 1 department having 2 HODs (Role sync)
+        // -------------------------------------------------------------------------
+        if (newRole == User.userRole.HOD) {
+            if (dto.getDepartmentId() == null) {
+                throw new RuntimeException("Department is required for HOD role");
+            }
+
+            Department targetDept = deptRepo.findById(dto.getDepartmentId())
+                    .orElseThrow(() -> new RuntimeException("Department not found"));
+
+            // Requirement: Check if ANY user in this department already has the HOD role
+            List<User> deptUsers = userRepo.findByTeacher_DepartmentId(dto.getDepartmentId());
+            for (User u : deptUsers) {
+                if (u.getRole() == User.userRole.HOD && !u.getId().equals(userId)) {
+                    // Show the message requested by user
+                    throw new RuntimeException("already assign hod department");
+                }
+            }
+
+            // Also ensure this teacher isn't HOD elsewhere (clean up previous HOD link)
+            deptRepo.findByHodId(teacher.getId()).ifPresent(d -> {
+                if (!d.getId().equals(targetDept.getId())) {
+                    d.setHod(null);
+                    deptRepo.save(d);
+                }
+            });
+
+            // Set this teacher as HOD in the department entity (for two-way sync)
+            targetDept.setHod(teacher);
+            deptRepo.save(targetDept);
+
+        } else if (oldRole == User.userRole.HOD) {
+            // If downgrading FROM HOD, clear the department's HOD field
+            deptRepo.findByHodId(teacher.getId()).ifPresent(d -> {
+                d.setHod(null);
+                deptRepo.save(d);
+            });
+        }
+
         // 3) Update User fields
         user.setEmail(dto.getEmail());
-        user.setRole(User.userRole.valueOf(dto.getRole()));
+        user.setRole(newRole);
 
         // 4) Update Teacher fields
         teacher.setName(dto.getName());
@@ -69,6 +118,8 @@ public class TeacherServiceImpl implements TeacherService {
             Department dept = deptRepo.findById(dto.getDepartmentId())
                     .orElseThrow(() -> new RuntimeException("Department not found"));
             teacher.setDepartment(dept);
+        } else {
+            teacher.setDepartment(null);
         }
 
         // 5) Save both

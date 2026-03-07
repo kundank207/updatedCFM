@@ -34,6 +34,10 @@ public class BranchServiceImpl implements BranchService {
             throw new IllegalArgumentException("Program ID cannot be null");
         }
 
+        if (branchRepo.existsByNameAndProgram_Id(dto.getName(), dto.getProgramId())) {
+            throw new RuntimeException("Branch '" + dto.getName() + "' already exists in this Program");
+        }
+
         Program p = programRepo.findById(dto.getProgramId())
                 .orElseThrow(() -> new RuntimeException("Program Not Found with ID: " + dto.getProgramId()));
 

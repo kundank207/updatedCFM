@@ -5,13 +5,15 @@ import java.util.List;
 
 public interface HeadingService {
 
-    Heading createHeading(Long courseFileId, Long parentHeadingId, String title, Integer orderIndex);
+    Heading createHeading(Long courseFileId, Long parentHeadingId, String title, Integer orderIndex, Long teacherId);
 
-    Heading updateHeading(Long id, String title);
+    Heading updateHeading(Long id, String title, Long teacherId);
 
-    void deleteHeading(Long id);
+    void deleteHeading(Long id, Long teacherId);
 
     List<Heading> getHeadingsByCourseFile(Long courseFileId);
 
     List<Heading> getChildHeadings(Long parentId);
+
+    List<Heading> getAllHeadingsForFile(Long courseFileId);
 }

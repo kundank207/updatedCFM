@@ -24,6 +24,7 @@ interface Course {
   courseId?: number;
   academicYear?: string;
   section?: string;
+  departmentName?: string;
 }
 
 export default function CoursesPage() {
@@ -69,6 +70,7 @@ export default function CoursesPage() {
         programId: c.programId,
         academicYear: c.academicYear,
         section: c.section,
+        departmentName: c.departmentName,
         filesCount: c.filesCount || 0
       })) : [];
 
@@ -224,6 +226,7 @@ export default function CoursesPage() {
               {isTeacherView ? (
                 <>
                   <TableHead>Section</TableHead>
+                  <TableHead>Department</TableHead>
                   <TableHead>Academic Year</TableHead>
                 </>
               ) : (
@@ -258,6 +261,7 @@ export default function CoursesPage() {
                     <TableCell>
                       <Badge variant="secondary">{course.section || "N/A"}</Badge>
                     </TableCell>
+                    <TableCell>{course.departmentName || "N/A"}</TableCell>
                     <TableCell>{course.academicYear || "N/A"}</TableCell>
                   </>
                 ) : (

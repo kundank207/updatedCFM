@@ -9,20 +9,17 @@ import com.mitmeerut.CFM_Portal.Model.Course;
 
 @Repository
 public interface CourseRepository extends JpaRepository<Course, Long> {
+    @Query("SELECT c FROM Course c WHERE c.program.department.id = :departmentId")
+    List<Course> findByDepartmentId(@Param("departmentId") Long departmentId);
+
+    boolean existsByTitleAndSemesterId(String title, Long semesterId);
+
+    boolean existsByCode(String code);
+
     @Query("""
-            SELECT c
-            FROM Course c
-            JOIN Program p ON c.programId=p.id
-            WHERE p.department.id=:departmentId
+                SELECT p.department.id
+                FROM Program p
+                WHERE p.id = :programId
             """)
-    List<Course> findByDepartmentId(Long departmentId);
-
-
-    @Query("""
-        SELECT p.department.id
-        FROM Program p
-        WHERE p.id = :programId
-    """)
     Long findDepartmentIdByProgramId(@Param("programId") Long programId);
 }
-

@@ -7,13 +7,16 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 @Entity
-@Table(name = "Program")
+@Table(name = "Program", uniqueConstraints = {
+        @UniqueConstraint(columnNames = { "name", "department_id" })
+})
 public class Program {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false)
     private String name;
     private String code;
     private Integer duration_year;
@@ -27,20 +30,47 @@ public class Program {
     private LocalDateTime created_at = LocalDateTime.now();
 
     // Getters & Setters
-    public Long getId() { return id; }
+    public Long getId() {
+        return id;
+    }
 
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+    public String getName() {
+        return name;
+    }
 
-    public String getCode() { return code; }
-    public void setCode(String code) { this.code = code; }
+    public void setName(String name) {
+        this.name = name;
+    }
 
-    public Integer getDuration_year() { return duration_year; }
-    public void setDuration_year(Integer duration_year) { this.duration_year = duration_year; }
+    public String getCode() {
+        return code;
+    }
 
-    public String getDegree_type() { return degree_type; }
-    public void setDegree_type(String degree_type) { this.degree_type = degree_type; }
+    public void setCode(String code) {
+        this.code = code;
+    }
 
-    public Department getDepartment() { return department; }
-    public void setDepartment(Department department) { this.department = department; }
+    public Integer getDuration_year() {
+        return duration_year;
+    }
+
+    public void setDuration_year(Integer duration_year) {
+        this.duration_year = duration_year;
+    }
+
+    public String getDegree_type() {
+        return degree_type;
+    }
+
+    public void setDegree_type(String degree_type) {
+        this.degree_type = degree_type;
+    }
+
+    public Department getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(Department department) {
+        this.department = department;
+    }
 }

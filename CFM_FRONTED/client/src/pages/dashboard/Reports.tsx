@@ -155,20 +155,49 @@ export default function ReportsPage() {
         <Card className="shadow-none border-muted/70 bg-muted/5">
           <CardHeader>
             <CardTitle className="text-lg">Monthly Uploads</CardTitle>
-            <CardDescription>Bar chart showing Jan–Jun activity</CardDescription>
+            <CardDescription>Activity overview for the last 6 months</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[300px] w-full mt-4">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.1} />
-                  <XAxis dataKey="month" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis fontSize={12} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    cursor={{ fill: 'rgba(0,0,0,0.05)' }}
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                  <defs>
+                    <linearGradient id="monthGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10b981" stopOpacity={0.8} />
+                      <stop offset="100%" stopColor="#059669" stopOpacity={1} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.1} />
+                  <XAxis
+                    dataKey="month"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    dy={10}
                   />
-                  <Bar dataKey="count" fill="#3B82F6" radius={[4, 4, 0, 0]} barSize={40} />
+                  <YAxis
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    dx={-10}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(16, 185, 129, 0.05)', radius: 8 }}
+                    contentStyle={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                      backdropFilter: 'blur(8px)',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                    }}
+                  />
+                  <Bar
+                    dataKey="count"
+                    fill="url(#monthGradient)"
+                    radius={[6, 6, 0, 0]}
+                    barSize={40}
+                    animationDuration={1500}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -194,23 +223,31 @@ export default function ReportsPage() {
                     paddingAngle={8}
                     dataKey="count"
                     nameKey="type"
+                    stroke="none"
+                    animationDuration={1500}
                   >
                     {fileTypeData.map((entry) => (
                       <Cell
                         key={entry.type}
                         fill={FILE_TYPE_COLORS[entry.type as keyof typeof FILE_TYPE_COLORS] || "#e2e8f0"}
-                        stroke="none"
+                        className="hover:opacity-80 transition-opacity cursor-pointer"
                       />
                     ))}
                   </Pie>
                   <Tooltip
-                    contentStyle={{ borderRadius: '10px', fontSize: '12px' }}
+                    contentStyle={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                      backdropFilter: 'blur(8px)',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                    }}
                   />
                   <Legend
                     verticalAlign="bottom"
                     height={36}
                     iconType="circle"
-                    formatter={(value) => <span className="text-xs font-medium text-muted-foreground mr-2">{value}</span>}
+                    formatter={(value) => <span className="text-xs font-medium text-slate-600 uppercase tracking-tighter">{value}</span>}
                   />
                 </PieChart>
               </ResponsiveContainer>

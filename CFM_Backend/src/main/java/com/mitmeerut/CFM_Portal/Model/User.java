@@ -9,7 +9,11 @@ import java.util.List;
 import java.util.ArrayList;
 
 @Entity
-@Table(name = "user")
+@Table(name = "user", indexes = {
+        @Index(name = "idx_user_role", columnList = "role"),
+        @Index(name = "idx_user_email", columnList = "email"),
+        @Index(name = "idx_user_last_login", columnList = "last_login")
+})
 @Getter
 @Setter
 

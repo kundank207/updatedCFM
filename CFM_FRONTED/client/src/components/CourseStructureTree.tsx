@@ -58,9 +58,10 @@ interface CourseStructureTreeProps {
   onStructureChange: (structure: TreeNode) => void;
   onRefresh?: () => void;
   onOpenComment?: (target: { headingId?: number; documentId?: number; headingTitle?: string; fileName?: string }) => void;
+  status?: string;
 }
 
-const calculateCompletion = (node: TreeNode): number => {
+export const calculateCompletion = (node: TreeNode): number => {
   let totalSections = 0;
   let completedSections = 0;
 
@@ -76,7 +77,7 @@ const calculateCompletion = (node: TreeNode): number => {
   return totalSections > 0 ? Math.round((completedSections / totalSections) * 100) : 0;
 };
 
-const countFiles = (node: TreeNode): number => {
+export const countFiles = (node: TreeNode): number => {
   let count = node.files.length;
   node.children.forEach(child => {
     count += countFiles(child);
@@ -90,7 +91,8 @@ export function CourseStructureTree({
   courseFileId,
   initialStructure,
   onStructureChange,
-  onRefresh
+  onRefresh,
+  status
 }: CourseStructureTreeProps) {
   const [data, setData] = useState<TreeNode>(initialStructure);
   const { toast } = useToast();
@@ -126,6 +128,7 @@ export function CourseStructureTree({
             courseCode={courseCode || ""}
             courseFileId={courseFileId || null}
             onRefresh={onRefresh}
+            status={status}
           />
         </div>
       </div>
@@ -138,9 +141,10 @@ interface RootSectionNodeProps {
   courseCode: string;
   courseFileId: number | null;
   onRefresh?: () => void;
+  status?: string;
 }
 
-function RootSectionNode({ node, courseCode, courseFileId, onRefresh }: RootSectionNodeProps) {
+function RootSectionNode({ node, courseCode, courseFileId, onRefresh, status }: RootSectionNodeProps) {
   const [isOpen, setIsOpen] = useState(true);
   const completion = calculateCompletion(node);
   const fileCount = countFiles(node);
@@ -179,6 +183,7 @@ function RootSectionNode({ node, courseCode, courseFileId, onRefresh }: RootSect
               courseFileId={courseFileId}
               onRefresh={onRefresh}
               depth={1}
+              status={status}
             />
           ))}
         </div>
@@ -193,9 +198,10 @@ interface SectionNodeProps {
   courseFileId: number | null;
   onRefresh?: () => void;
   depth: number;
+  status?: string;
 }
 
-function SectionNode({ node, courseCode, courseFileId, onRefresh, depth }: SectionNodeProps) {
+function SectionNode({ node, courseCode, courseFileId, onRefresh, depth, status }: SectionNodeProps) {
   const [isOpen, setIsOpen] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(node.name);
@@ -204,6 +210,15 @@ function SectionNode({ node, courseCode, courseFileId, onRefresh, depth }: Secti
   const [isLoading, setIsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  // Logic: Editable if DRAFT or any type of REJECTED/RETURNED status
+  const isEditable = !status || status === "DRAFT" || status === "REJECTED" ||
+    status === "RETURNED_BY_SUBJECT_HEAD" || status === "RETURNED_BY_HOD" ||
+    status?.includes("REJECTED") || status?.includes("RETURNED");
+
+  const canModifyStructure = isEditable;
+  const canUpload = isEditable;
+  const canDeleteFile = isEditable;
 
   const hasChildren = node.children.length > 0 || node.files.length > 0;
   const fileCount = countFiles(node);
@@ -277,10 +292,11 @@ function SectionNode({ node, courseCode, courseFileId, onRefresh, depth }: Secti
         toast({ title: "Success", description: "Section deleted" });
         onRefresh?.();
       } else {
-        throw new Error("Failed to delete");
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to delete");
       }
-    } catch (err) {
-      toast({ title: "Error", description: "Failed to delete section", variant: "destructive" });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Failed to delete section", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -343,10 +359,11 @@ function SectionNode({ node, courseCode, courseFileId, onRefresh, depth }: Secti
         toast({ title: "Success", description: "File deleted" });
         onRefresh?.();
       } else {
-        throw new Error("Delete failed");
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || "Delete failed");
       }
-    } catch (err) {
-      toast({ title: "Error", description: "Failed to delete file", variant: "destructive" });
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Failed to delete file", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -454,32 +471,36 @@ function SectionNode({ node, courseCode, courseFileId, onRefresh, depth }: Secti
         <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
           {isLoading && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
 
-          <Button variant="ghost" size="sm" className="h-7 w-7" onClick={() => fileInputRef.current?.click()} disabled={isLoading} title="Upload File">
-            <Upload className="h-3.5 w-3.5 text-blue-600" />
-          </Button>
+          {canUpload && (
+            <Button variant="ghost" size="sm" className="h-7 w-7" onClick={() => fileInputRef.current?.click()} disabled={isLoading} title="Upload File">
+              <Upload className="h-3.5 w-3.5 text-blue-600" />
+            </Button>
+          )}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-7 w-7" disabled={isLoading}>
-                <MoreVertical className="h-3.5 w-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => { setIsAddingSub(true); setIsOpen(true); }}>
-                <Plus className="h-4 w-4 mr-2" /> Add Sub-Section
-              </DropdownMenuItem>
-              {!node.isTemplateNode && (
-                <>
-                  <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                    <Edit2 className="h-4 w-4 mr-2" /> Rename
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="text-red-600" onClick={handleDelete}>
-                    <Trash2 className="h-4 w-4 mr-2" /> Delete Section
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {canModifyStructure && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-7 w-7" disabled={isLoading}>
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onClick={() => { setIsAddingSub(true); setIsOpen(true); }}>
+                  <Plus className="h-4 w-4 mr-2" /> Add Sub-Section
+                </DropdownMenuItem>
+                {!node.isTemplateNode && (
+                  <>
+                    <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                      <Edit2 className="h-4 w-4 mr-2" /> Rename
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="text-red-600" onClick={handleDelete}>
+                      <Trash2 className="h-4 w-4 mr-2" /> Delete Section
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 
@@ -510,6 +531,7 @@ function SectionNode({ node, courseCode, courseFileId, onRefresh, depth }: Secti
               file={file}
               onDelete={() => handleDeleteFile(file.id)}
               onDownload={() => handleDownloadFile(file.id, file.name)}
+              isEditable={canDeleteFile}
             />
           ))}
 
@@ -521,6 +543,7 @@ function SectionNode({ node, courseCode, courseFileId, onRefresh, depth }: Secti
               courseFileId={courseFileId}
               onRefresh={onRefresh}
               depth={depth + 1}
+              status={status}
             />
           ))}
         </div>
@@ -535,12 +558,12 @@ interface FileItemProps {
   file: CourseFile;
   onDelete: () => void;
   onDownload: () => void;
+  isEditable?: boolean;
 }
 
-function FileItem({ file, onDelete, onDownload }: FileItemProps) {
+function FileItem({ file, onDelete, onDownload, isEditable = true }: FileItemProps) {
   const [isViewing, setIsViewing] = useState(false);
   const [showViewOptions, setShowViewOptions] = useState(false);
-
   const handleOpenInNewTab = () => {
     const authStr = localStorage.getItem('courseflow_auth');
     const auth = authStr ? JSON.parse(authStr) : null;
@@ -585,9 +608,11 @@ function FileItem({ file, onDelete, onDownload }: FileItemProps) {
           <Button variant="ghost" size="sm" className="h-7 w-7" onClick={onDownload} title="Download">
             <Download className="h-3.5 w-3.5 text-blue-600" />
           </Button>
-          <Button variant="ghost" size="sm" className="h-7 w-7 text-red-500 hover:text-red-600" onClick={onDelete} title="Delete">
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+          {isEditable && (
+            <Button variant="ghost" size="sm" className="h-7 w-7 text-red-500 hover:text-red-600" onClick={onDelete} title="Delete">
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
         </div>
       </div>
 

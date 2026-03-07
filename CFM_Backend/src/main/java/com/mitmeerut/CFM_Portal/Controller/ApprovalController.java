@@ -1,25 +1,20 @@
 package com.mitmeerut.CFM_Portal.Controller;
 
-import com.mitmeerut.CFM_Portal.Model.*;
+import com.mitmeerut.CFM_Portal.Model.Approval;
+import com.mitmeerut.CFM_Portal.Repository.DocumentRepository;
+import com.mitmeerut.CFM_Portal.Model.Teacher;
+import com.mitmeerut.CFM_Portal.Model.CourseFile;
+import com.mitmeerut.CFM_Portal.Model.ApprovalStatus;
 import com.mitmeerut.CFM_Portal.Repository.ApprovalRepository;
 import com.mitmeerut.CFM_Portal.Repository.CourseFileRepository;
-import com.mitmeerut.CFM_Portal.Repository.CommentRepository;
-import com.mitmeerut.CFM_Portal.Repository.CourseTeacherRepository;
-import com.mitmeerut.CFM_Portal.Repository.UserRepository;
-import com.mitmeerut.CFM_Portal.Service.NotificationHelperService;
 import com.mitmeerut.CFM_Portal.security.user.CustomUserDetails;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api")
@@ -28,30 +23,21 @@ public class ApprovalController {
 
     private final CourseFileRepository courseFileRepository;
     private final ApprovalRepository approvalRepository;
-    private final CommentRepository commentRepository;
-    private final CourseTeacherRepository courseTeacherRepository;
-    private final NotificationHelperService notificationHelper;
-    private final UserRepository userRepository;
+    private final DocumentRepository documentRepository;
+    private final com.mitmeerut.CFM_Portal.Service.CourseFileService courseFileService;
 
     public ApprovalController(CourseFileRepository courseFileRepository,
             ApprovalRepository approvalRepository,
-            CommentRepository commentRepository,
-            CourseTeacherRepository courseTeacherRepository,
-            NotificationHelperService notificationHelper,
-            UserRepository userRepository) {
+            DocumentRepository documentRepository,
+            com.mitmeerut.CFM_Portal.Service.CourseFileService courseFileService) {
         this.courseFileRepository = courseFileRepository;
         this.approvalRepository = approvalRepository;
-        this.commentRepository = commentRepository;
-        this.courseTeacherRepository = courseTeacherRepository;
-        this.notificationHelper = notificationHelper;
-        this.userRepository = userRepository;
+        this.documentRepository = documentRepository;
+        this.courseFileService = courseFileService;
     }
 
     // ==================== TEACHER ENDPOINTS ====================
 
-    /**
-     * Teacher submits a course file for review
-     */
     @PostMapping("/teacher/course-files/{id}/submit")
     public ResponseEntity<Map<String, Object>> submitCourseFile(
             @PathVariable("id") Long id,
@@ -60,67 +46,20 @@ public class ApprovalController {
         CourseFile courseFile = courseFileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Course file not found"));
 
-        // Verify ownership
         if (!courseFile.getCreatedBy().getId().equals(user.getTeacher().getId())) {
-            Map<String, Object> errorResponse = new HashMap<>();
-            errorResponse.put("error", "Not authorized to submit this course file");
-            return ResponseEntity.status(403).body(errorResponse);
+            return ResponseEntity.status(403).body(Map.of("error", "Not authorized"));
         }
 
-        // Check if already submitted
-        if (!"DRAFT".equals(courseFile.getStatus()) && !"RETURNED_BY_SUBJECT_HEAD".equals(courseFile.getStatus())
-                && !"RETURNED_BY_HOD".equals(courseFile.getStatus())) {
-            Map<String, Object> errorResponse = new HashMap<>();
-            errorResponse.put("error", "Course file is not in a submittable state");
-            return ResponseEntity.badRequest().body(errorResponse);
-        }
-
-        // Update status
-        courseFile.setStatus("SUBMITTED");
-        courseFileRepository.save(courseFile);
-
-        // --- NEW: NOTIFY PRIMARY SUBJECT HEAD ONLY ---
-        try {
-            List<CourseTeacher> subjectHeads = courseTeacherRepository
-                    .findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
-                            courseFile.getCourse().getId(), courseFile.getAcademicYear());
-
-            if (!subjectHeads.isEmpty()) {
-                // Pick Primary Subject Head (Max ID)
-                CourseTeacher primarySH = subjectHeads.stream()
-                        .max((a, b) -> a.getId().compareTo(b.getId()))
-                        .orElse(null);
-
-                if (primarySH != null) {
-                    com.mitmeerut.CFM_Portal.Model.User shUser = userRepository
-                            .findByTeacher_Id(primarySH.getTeacher().getId())
-                            .orElse(null);
-                    if (shUser != null) {
-                        notificationHelper.notifyFileSubmitted(shUser, user.getTeacher().getName(),
-                                courseFile.getCourse().getCode(), courseFile.getId());
-                        System.out.println("DEBUG: Notification sent to Primary Subject Head: "
-                                + primarySH.getTeacher().getName());
-                    }
-                }
-            } else {
-                System.out.println("DEBUG: No Subject Head found for course " + courseFile.getCourse().getCode());
-            }
-        } catch (Exception e) {
-            System.err.println("Error sending notification to Subject Head: " + e.getMessage());
-        }
-        // ---------------------------------------------
+        CourseFile updated = courseFileService.submitFile(id);
 
         Map<String, Object> response = new HashMap<>();
         response.put("message", "Course file submitted successfully");
-        response.put("status", courseFile.getStatus());
+        response.put("status", updated.getStatus());
         response.put("submittedAt", LocalDateTime.now());
 
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Get course file status
-     */
     @GetMapping("/teacher/course-files/{id}/status")
     public ResponseEntity<Map<String, Object>> getCourseFileStatus(
             @PathVariable("id") Long id,
@@ -139,16 +78,14 @@ public class ApprovalController {
         response.put("section", courseFile.getSection());
         response.put("submittedDate", courseFile.getCreatedAt());
 
-        // Get latest approval info if exists
         Optional<Approval> latestApproval = approvalRepository.findTopByCourseFile_IdOrderByActedAtDesc(id);
         if (latestApproval.isPresent()) {
             Approval approval = latestApproval.get();
-            Map<String, Object> lastAction = new HashMap<>();
-            lastAction.put("stage", approval.getStage());
-            lastAction.put("status", approval.getStatus());
-            lastAction.put("comment", approval.getComment() != null ? approval.getComment() : "");
-            lastAction.put("actedAt", approval.getActedAt());
-            response.put("lastAction", lastAction);
+            response.put("lastAction", Map.of(
+                    "stage", approval.getStage(),
+                    "status", approval.getStatus(),
+                    "comment", approval.getComment() != null ? approval.getComment() : "",
+                    "actedAt", approval.getActedAt()));
         }
 
         return ResponseEntity.ok(response);
@@ -156,383 +93,237 @@ public class ApprovalController {
 
     // ==================== SUBJECT HEAD ENDPOINTS ====================
 
-    /**
-     * Get pending approvals for Subject Head
-     * Returns course files with status SUBMITTED where the user is the assigned
-     * Subject Head
-     */
     @GetMapping("/subject-head/pending-approvals")
     public ResponseEntity<List<Map<String, Object>>> getSubjectHeadPendingApprovals(
             @AuthenticationPrincipal CustomUserDetails user) {
 
         Teacher teacher = user.getTeacher();
-        if (teacher == null) {
-            System.out.println("DEBUG: Teacher is null");
+        if (teacher == null)
             return ResponseEntity.ok(Collections.emptyList());
-        }
 
-        System.out.println("DEBUG: Subject Head pending approvals for teacher ID: " + teacher.getId() + ", name: "
-                + teacher.getName());
-
-        // Use new query that filters by specific Subject Head assignment for each
-        // course
         List<CourseFile> pendingFiles = courseFileRepository.findPendingForSubjectHead(teacher.getId());
-
-        System.out.println("DEBUG: Found " + pendingFiles.size() + " pending files");
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (CourseFile cf : pendingFiles) {
-            // FIX 1: Filter by Primary Subject Head (as before)
-            try {
-                List<CourseTeacher> subjectHeads = courseTeacherRepository
-                        .findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
-                                cf.getCourse().getId(), cf.getAcademicYear());
-
-                if (subjectHeads.isEmpty()) {
-                    continue; // Should not happen if query found it
-                }
-
-                CourseTeacher primarySH = subjectHeads.stream()
-                        .max((a, b) -> a.getId().compareTo(b.getId()))
-                        .orElse(null);
-
-                if (primarySH != null && !primarySH.getTeacher().getId().equals(teacher.getId())) {
-                    System.out.println("DEBUG: Filtering out file " + cf.getId() + " because user " + teacher.getName()
-                            + " is NOT the primary Subject Head");
-                    continue;
-                }
-            } catch (Exception e) {
-                System.err.println("Error filtering Subject Head duplicates: " + e.getMessage());
-            }
-
-            // FIX 2: Ensure we don't show files that are already past Subject Head stage
-            // (Double check status, though repository query should handle this)
-            if (!"SUBMITTED".equals(cf.getStatus()) && !"PENDING_SUBJECT_HEAD".equals(cf.getStatus())) {
-                continue;
-            }
-
             Map<String, Object> item = new HashMap<>();
             item.put("id", cf.getId());
             item.put("courseFileId", cf.getId());
-            item.put("courseCode", cf.getCourse().getCode());
-            item.put("courseTitle", cf.getCourse().getTitle());
-            item.put("teacherName", cf.getCreatedBy().getName());
-            item.put("teacherId", cf.getCreatedBy().getId());
             item.put("academicYear", cf.getAcademicYear());
             item.put("section", cf.getSection());
-            item.put("status", cf.getStatus());
             item.put("submittedDate", cf.getCreatedAt());
+            item.put("createdAt", cf.getCreatedAt());
+
+            String statusStr = cf.getStatus().name();
+            if (cf.getStatus() == ApprovalStatus.SUBMITTED)
+                statusStr = "SUBMITTED";
+            item.put("status", statusStr);
+
+            if (cf.getCourse() != null) {
+                item.put("courseCode", cf.getCourse().getCode());
+                item.put("courseTitle", cf.getCourse().getTitle());
+                Map<String, Object> courseMap = new HashMap<>();
+                courseMap.put("id", cf.getCourse().getId());
+                courseMap.put("code", cf.getCourse().getCode());
+                courseMap.put("title", cf.getCourse().getTitle());
+                item.put("course", courseMap);
+            }
+
+            if (cf.getCreatedBy() != null) {
+                item.put("teacherName", cf.getCreatedBy().getName());
+                Map<String, Object> teacherMap = new HashMap<>();
+                teacherMap.put("id", cf.getCreatedBy().getId());
+                teacherMap.put("name", cf.getCreatedBy().getName());
+                item.put("createdBy", teacherMap);
+            }
+
+            // Check if any headings have inactive (wrong) documents
+            boolean hasIncorrect = false;
+            try {
+                List<com.mitmeerut.CFM_Portal.Model.Document> docs = documentRepository
+                        .findByHeading_CourseFile_Id(cf.getId());
+                if (docs != null) {
+                    for (com.mitmeerut.CFM_Portal.Model.Document d : docs) {
+                        if (Boolean.FALSE.equals(d.getIsActive())) {
+                            hasIncorrect = true;
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+            }
+            item.put("hasIncorrectFiles", hasIncorrect);
+
+            // Add version count for comparison logic
+            long vCount = courseFileService.getVersionCount(cf.getCourse().getId(), cf.getAcademicYear(),
+                    cf.getSection());
+            item.put("versionCount", vCount);
+            item.put("revisionNumber", cf.getRevisionNumber());
+
             result.add(item);
         }
 
         return ResponseEntity.ok(result);
+
     }
 
-    /**
-     * Get courses supervised by Subject Head
-     */
-    @GetMapping("/subject-head/assigned-courses")
-    public ResponseEntity<List<Map<String, Object>>> getSubjectHeadAssignedCourses(
+    @GetMapping("/subject-head/finalized-approvals")
+    public ResponseEntity<List<Map<String, Object>>> getSubjectHeadFinalizedApprovals(
             @AuthenticationPrincipal CustomUserDetails user) {
 
         Teacher teacher = user.getTeacher();
-        if (teacher == null || teacher.getDepartment() == null) {
+        if (teacher == null)
             return ResponseEntity.ok(Collections.emptyList());
-        }
 
-        Long departmentId = teacher.getDepartment().getId();
-        // Fetch all files in the department - we will sub-filter them by supervision
-        List<CourseFile> allDepartmentFiles = courseFileRepository.findByDepartmentId(departmentId);
+        List<CourseFile> finalizedFiles = courseFileRepository.findFinalizedForSubjectHead(teacher.getId());
 
         List<Map<String, Object>> result = new ArrayList<>();
-        for (CourseFile cf : allDepartmentFiles) {
-            try {
-                // Find all Subject Heads for this specific Course and Year
-                List<CourseTeacher> subjectHeads = courseTeacherRepository
-                        .findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
-                                cf.getCourse().getId(), cf.getAcademicYear());
-
-                if (subjectHeads.isEmpty()) {
-                    continue;
-                }
-
-                // Identify the 'Primary' Subject Head (Highest ID)
-                CourseTeacher primarySH = subjectHeads.stream()
-                        .max((a, b) -> a.getId().compareTo(b.getId()))
-                        .orElse(null);
-
-                // If "I" am not the primary supervisor for this file, skip it.
-                // This ensures Karan only sees Java and Santosh only sees Python.
-                if (primarySH == null || !primarySH.getTeacher().getId().equals(teacher.getId())) {
-                    continue;
-                }
-            } catch (Exception e) {
-                System.err.println("Error filtering supervised courses: " + e.getMessage());
-                // In case of error, we default to hidden for safety
-                continue;
-            }
-
+        for (CourseFile cf : finalizedFiles) {
             Map<String, Object> item = new HashMap<>();
             item.put("id", cf.getId());
-            item.put("courseCode", cf.getCourse().getCode());
-            item.put("courseTitle", cf.getCourse().getTitle());
-            item.put("teacherName", cf.getCreatedBy().getName());
+            item.put("courseFileId", cf.getId());
             item.put("academicYear", cf.getAcademicYear());
-            item.put("status", cf.getStatus());
+            item.put("section", cf.getSection());
+            item.put("status", cf.getStatus().name());
+            item.put("submittedDate", cf.getCreatedAt());
+
+            if (cf.getCourse() != null) {
+                item.put("courseCode", cf.getCourse().getCode());
+                item.put("courseTitle", cf.getCourse().getTitle());
+            }
+
+            if (cf.getCreatedBy() != null) {
+                item.put("teacherName", cf.getCreatedBy().getName());
+            }
+
+            // Get latest approval for "Reviewed By" and "Review Date"
+            java.util.Optional<Approval> latestApp = approvalRepository
+                    .findTopByCourseFile_IdOrderByActedAtDesc(cf.getId());
+            if (latestApp.isPresent()) {
+                item.put("reviewedByName",
+                        latestApp.get().getApprover() != null ? latestApp.get().getApprover().getName() : "System");
+                item.put("reviewDate", latestApp.get().getActedAt());
+            } else {
+                item.put("reviewedByName", "N/A");
+                item.put("reviewDate", null);
+            }
+
             result.add(item);
         }
 
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * Subject Head approves and forwards to HOD
-     */
+    @GetMapping("/subject-head/assigned-courses")
+    public ResponseEntity<List<Map<String, Object>>> getSubjectHeadAssignedCourses(
+            @AuthenticationPrincipal CustomUserDetails user) {
+        Teacher sh = user.getTeacher();
+        if (sh == null)
+            return ResponseEntity.ok(Collections.emptyList());
+
+        // Find all assignments for courses where this person is Subject Head
+        List<com.mitmeerut.CFM_Portal.Model.CourseTeacher> allAssignments = courseFileService
+                .getAllAssignmentsUnderSubjectHead(sh.getId());
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (com.mitmeerut.CFM_Portal.Model.CourseTeacher ct : allAssignments) {
+            Map<String, Object> item = new HashMap<>();
+            // Use course ID for navigation (or CT id for specific section view)
+            item.put("id", ct.getCourse().getId());
+            item.put("ctId", ct.getId());
+            item.put("courseCode", ct.getCourse().getCode());
+            item.put("courseTitle", ct.getCourse().getTitle());
+            item.put("academicYear", ct.getAcademicYear());
+            item.put("section", ct.getSection());
+            item.put("teacherName", ct.getTeacher() != null ? ct.getTeacher().getName() : "N/A");
+
+            // Look for actual file status - pick the latest revision
+            Optional<CourseFile> cf = courseFileRepository
+                    .findTopByCourseIdAndAcademicYearAndSectionAndCreatedByIdOrderByRevisionNumberDesc(
+                            ct.getCourse().getId(),
+                            ct.getAcademicYear(),
+                            ct.getSection(),
+                            ct.getTeacher().getId());
+
+            if (cf.isPresent()) {
+                item.put("courseFileId", cf.get().getId());
+                item.put("status", cf.get().getStatus().name());
+            } else {
+                item.put("status", "NOT_CREATED");
+            }
+
+            result.add(item);
+        }
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/subject-head/overview")
+    public ResponseEntity<Map<String, Object>> getSubjectHeadOverview(
+            @AuthenticationPrincipal CustomUserDetails user) {
+        Teacher sh = user.getTeacher();
+        if (sh == null)
+            return ResponseEntity.badRequest().build();
+
+        List<CourseFile> supervisedFiles = courseFileRepository.findAllForSubjectHead(sh.getId());
+
+        Map<String, Object> stats = new HashMap<>();
+        stats.put("totalFiles", supervisedFiles.size());
+        stats.put("pendingReviews", supervisedFiles.stream()
+                .filter(f -> f.getStatus() == com.mitmeerut.CFM_Portal.Model.ApprovalStatus.SUBMITTED).count());
+        stats.put("approvedFiles", supervisedFiles.stream()
+                .filter(f -> f.getStatus() == com.mitmeerut.CFM_Portal.Model.ApprovalStatus.APPROVED).count());
+        stats.put("withHod", supervisedFiles.stream()
+                .filter(f -> f.getStatus() == com.mitmeerut.CFM_Portal.Model.ApprovalStatus.UNDER_REVIEW_HOD).count());
+
+        return ResponseEntity.ok(stats);
+    }
+
     @PostMapping("/subject-head/approvals/{courseFileId}/approve")
     public ResponseEntity<Map<String, Object>> subjectHeadApprove(
             @PathVariable("courseFileId") Long courseFileId,
-            @RequestBody Map<String, String> body,
             @AuthenticationPrincipal CustomUserDetails user) {
 
-        CourseFile courseFile = courseFileRepository.findById(courseFileId)
-                .orElseThrow(() -> new RuntimeException("Course file not found"));
+        courseFileService.approveFile(courseFileId, user.getTeacher().getId());
 
-        if (!"SUBMITTED".equals(courseFile.getStatus())) {
-            Map<String, Object> errorResp = new HashMap<>();
-            errorResp.put("error", "Course file is not submitted for review");
-            return ResponseEntity.badRequest().body(errorResp);
-        }
-
-        // Create approval record
-        Approval approval = new Approval();
-        approval.setCourseFile(courseFile);
-        approval.setApprover(user.getTeacher());
-        approval.setStage("SUBJECT_HEAD");
-        approval.setStatus("APPROVED");
-        approval.setComment(body.getOrDefault("comment", "Forwarded to HOD for final approval"));
-        approval.setActedAt(LocalDateTime.now());
-        approvalRepository.save(approval);
-
-        // Update course file status
-        courseFile.setStatus("UNDER_REVIEW_HOD");
-        courseFileRepository.save(courseFile);
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("message", "Course file approved and forwarded to HOD");
-        response.put("status", courseFile.getStatus());
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(Map.of("message", "Approved by Subject Head"));
     }
 
-    /**
-     * Subject Head returns to teacher
-     */
     @PostMapping("/subject-head/approvals/{courseFileId}/return")
     public ResponseEntity<Map<String, Object>> subjectHeadReturn(
             @PathVariable("courseFileId") Long courseFileId,
             @RequestBody Map<String, String> body,
             @AuthenticationPrincipal CustomUserDetails user) {
 
-        CourseFile courseFile = courseFileRepository.findById(courseFileId)
-                .orElseThrow(() -> new RuntimeException("Course file not found"));
-
-        if (!"SUBMITTED".equals(courseFile.getStatus())) {
-            Map<String, Object> errorResp = new HashMap<>();
-            errorResp.put("error", "Course file is not submitted for review");
-            return ResponseEntity.badRequest().body(errorResp);
-        }
-
         String comment = body.get("comment");
-        if (comment == null || comment.trim().isEmpty()) {
-            Map<String, Object> errorResp = new HashMap<>();
-            errorResp.put("error", "Comment is required when returning a course file");
-            return ResponseEntity.badRequest().body(errorResp);
-        }
+        courseFileService.rejectFile(courseFileId, comment, "SUBJECT_HEAD", user.getTeacher().getId());
 
-        // Create approval record
-        Approval approval = new Approval();
-        approval.setCourseFile(courseFile);
-        approval.setApprover(user.getTeacher());
-        approval.setStage("SUBJECT_HEAD");
-        approval.setStatus("RETURNED");
-        approval.setComment(comment);
-        approval.setActedAt(LocalDateTime.now());
-        approvalRepository.save(approval);
-
-        // Create a comment record so it appears in Comments & Discussions
-        Comment returnComment = new Comment();
-        returnComment.setCourseFile(courseFile);
-        returnComment.setAuthor(user.getTeacher());
-        returnComment.setText("[RETURNED] " + comment);
-        returnComment.setCreatedAt(LocalDateTime.now());
-        returnComment.setIsReceived(false);
-        commentRepository.save(returnComment);
-
-        // Update course file status
-        courseFile.setStatus("RETURNED_BY_SUBJECT_HEAD");
-        courseFileRepository.save(courseFile);
-
-        Map<String, Object> resp = new HashMap<>();
-        resp.put("message", "Course file returned to teacher");
-        resp.put("status", courseFile.getStatus());
-        return ResponseEntity.ok(resp);
+        return ResponseEntity.ok(Map.of("message", "Returned to teacher"));
     }
 
     // ==================== HOD ENDPOINTS ====================
 
-    /**
-     * Get pending approvals for HOD (forwarded by Subject Head)
-     */
-    @GetMapping("/hod/pending-approvals")
-    public ResponseEntity<List<Map<String, Object>>> getHodPendingApprovals(
-            @AuthenticationPrincipal CustomUserDetails user) {
+    // --- Approval History ---
 
-        Teacher teacher = user.getTeacher();
-        if (teacher == null || teacher.getDepartment() == null) {
-            return ResponseEntity.ok(Collections.emptyList());
-        }
-
-        Long departmentId = teacher.getDepartment().getId();
-        List<CourseFile> pendingFiles = courseFileRepository.findByDepartmentIdAndStatus(departmentId,
-                "UNDER_REVIEW_HOD");
-
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (CourseFile cf : pendingFiles) {
-            Map<String, Object> item = new HashMap<>();
-            item.put("id", cf.getId());
-            item.put("courseFileId", cf.getId());
-            item.put("courseCode", cf.getCourse().getCode());
-            item.put("courseTitle", cf.getCourse().getTitle());
-            item.put("teacherName", cf.getCreatedBy().getName());
-            item.put("academicYear", cf.getAcademicYear());
-            item.put("section", cf.getSection());
-            item.put("status", cf.getStatus());
-
-            // Get Subject Head approval info
-            Optional<Approval> subjectHeadApproval = approvalRepository
-                    .findTopByCourseFile_IdOrderByActedAtDesc(cf.getId());
-            if (subjectHeadApproval.isPresent()) {
-                item.put("forwardedBy", subjectHeadApproval.get().getApprover().getName());
-                item.put("forwardedAt", subjectHeadApproval.get().getActedAt());
-                item.put("subjectHeadComment", subjectHeadApproval.get().getComment());
-            }
-
-            result.add(item);
-        }
-
-        return ResponseEntity.ok(result);
-    }
-
-    /**
-     * HOD gives final approval
-     */
-    @PostMapping("/hod/approvals/{courseFileId}/approve")
-    public ResponseEntity<Map<String, Object>> hodApprove(
-            @PathVariable("courseFileId") Long courseFileId,
-            @RequestBody Map<String, String> body,
-            @AuthenticationPrincipal CustomUserDetails user) {
-
-        CourseFile courseFile = courseFileRepository.findById(courseFileId)
-                .orElseThrow(() -> new RuntimeException("Course file not found"));
-
-        if (!"UNDER_REVIEW_HOD".equals(courseFile.getStatus())) {
-            Map<String, Object> errorResp = new HashMap<>();
-            errorResp.put("error", "Course file is not pending HOD approval");
-            return ResponseEntity.badRequest().body(errorResp);
-        }
-
-        // Create approval record
-        Approval approval = new Approval();
-        approval.setCourseFile(courseFile);
-        approval.setApprover(user.getTeacher());
-        approval.setStage("HOD");
-        approval.setStatus("APPROVED");
-        approval.setComment(body.getOrDefault("comment", "Final approval granted"));
-        approval.setActedAt(LocalDateTime.now());
-        approvalRepository.save(approval);
-
-        // Update course file status
-        courseFile.setStatus("APPROVED");
-        courseFileRepository.save(courseFile);
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("message", "Course file has been approved");
-        response.put("status", courseFile.getStatus());
-        return ResponseEntity.ok(response);
-    }
-
-    /**
-     * HOD returns to teacher
-     */
-    @PostMapping("/hod/approvals/{courseFileId}/return")
-    public ResponseEntity<Map<String, Object>> hodReturn(
-            @PathVariable("courseFileId") Long courseFileId,
-            @RequestBody Map<String, String> body,
-            @AuthenticationPrincipal CustomUserDetails user) {
-
-        CourseFile courseFile = courseFileRepository.findById(courseFileId)
-                .orElseThrow(() -> new RuntimeException("Course file not found"));
-
-        if (!"UNDER_REVIEW_HOD".equals(courseFile.getStatus())) {
-            Map<String, Object> errorResp = new HashMap<>();
-            errorResp.put("error", "Course file is not pending HOD approval");
-            return ResponseEntity.badRequest().body(errorResp);
-        }
-
-        String comment = body.get("comment");
-        if (comment == null || comment.trim().isEmpty()) {
-            Map<String, Object> errorResp = new HashMap<>();
-            errorResp.put("error", "Comment is required when returning a course file");
-            return ResponseEntity.badRequest().body(errorResp);
-        }
-
-        // Create approval record
-        Approval approval = new Approval();
-        approval.setCourseFile(courseFile);
-        approval.setApprover(user.getTeacher());
-        approval.setStage("HOD");
-        approval.setStatus("RETURNED");
-        approval.setComment(comment);
-        approval.setActedAt(LocalDateTime.now());
-        approvalRepository.save(approval);
-
-        // Create a comment record so it appears in Comments & Discussions
-        Comment returnComment = new Comment();
-        returnComment.setCourseFile(courseFile);
-        returnComment.setAuthor(user.getTeacher());
-        returnComment.setText("[RETURNED BY HOD] " + comment);
-        returnComment.setCreatedAt(LocalDateTime.now());
-        returnComment.setIsReceived(false);
-        commentRepository.save(returnComment);
-
-        // Update course file status
-        courseFile.setStatus("RETURNED_BY_HOD");
-        courseFileRepository.save(courseFile);
-
-        Map<String, Object> resp = new HashMap<>();
-        resp.put("message", "Course file returned to teacher");
-        resp.put("status", courseFile.getStatus());
-        return ResponseEntity.ok(resp);
-    }
-
-    /**
-     * Get approval history for a course file
-     */
     @GetMapping("/approvals/{courseFileId}/history")
     public ResponseEntity<List<Map<String, Object>>> getApprovalHistory(
-            @PathVariable("courseFileId") Long courseFileId,
-            @AuthenticationPrincipal CustomUserDetails user) {
+            @PathVariable("courseFileId") Long courseFileId) {
 
         List<Approval> approvals = approvalRepository.findByCourseFile_Id(courseFileId);
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (Approval approval : approvals) {
             Map<String, Object> item = new HashMap<>();
-            item.put("id", approval.getId());
             item.put("stage", approval.getStage());
             item.put("status", approval.getStatus());
             item.put("comment", approval.getComment());
-            item.put("approverName", approval.getApprover().getName());
+
+            String approverName = "Unknown";
+            Teacher approver = approval.getApprover();
+            if (approver != null) {
+                approverName = approver.getName();
+            }
+            item.put("approverName", approverName);
             item.put("actedAt", approval.getActedAt());
+
             result.add(item);
         }
 

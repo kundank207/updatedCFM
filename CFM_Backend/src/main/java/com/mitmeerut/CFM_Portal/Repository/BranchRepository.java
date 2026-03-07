@@ -9,4 +9,6 @@ import java.util.List;
 public interface BranchRepository extends JpaRepository<Branch, Long> {
     List<Branch> findByProgramId(Long programId);
 
+    boolean existsByNameAndProgram_Id(String name, Long programId);
+
 }

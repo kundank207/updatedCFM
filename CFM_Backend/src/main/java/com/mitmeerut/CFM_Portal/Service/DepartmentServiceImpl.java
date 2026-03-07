@@ -7,6 +7,8 @@ import com.mitmeerut.CFM_Portal.Repository.DepartmentRepository;
 import com.mitmeerut.CFM_Portal.Repository.InstituteRepository;
 import com.mitmeerut.CFM_Portal.Repository.TeacherRepository;
 import com.mitmeerut.CFM_Portal.dto.DepartmentDTO;
+import com.mitmeerut.CFM_Portal.Repository.UserRepository;
+import com.mitmeerut.CFM_Portal.Model.User;
 
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +28,8 @@ public class DepartmentServiceImpl implements DepartmentService {
     @Autowired
     private TeacherRepository teacherRepo;
 
+    @Autowired
+    private UserRepository userRepo;
 
     @Override
     public List<Department> getAllDepartments() {
@@ -38,15 +42,18 @@ public class DepartmentServiceImpl implements DepartmentService {
                 .orElseThrow(() -> new RuntimeException("Department not found"));
     }
 
-
     @Override
     public Department createDepartment(DepartmentDTO dto) {
+        if (departmentRepo.existsByName(dto.getName())) {
+            throw new RuntimeException("Department with name '" + dto.getName() + "' already exists");
+        }
+        if (departmentRepo.existsByCode(dto.getCode())) {
+            throw new RuntimeException("Department with code '" + dto.getCode() + "' already exists");
+        }
         Department dept = new Department();
         mapDtoToEntity(dto, dept);
         return departmentRepo.save(dept);
     }
-
-
 
     @Override
     public Department updateDepartment(Long id, DepartmentDTO dto) {
@@ -54,8 +61,6 @@ public class DepartmentServiceImpl implements DepartmentService {
         mapDtoToEntity(dto, dept);
         return departmentRepo.save(dept);
     }
-
-
 
     @Override
     public String checkBeforeDelete(Long departmentId) {
@@ -66,8 +71,6 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         return "This department and all related data will be deleted. Do you want to continue?";
     }
-
-
 
     @Override
     @Transactional
@@ -106,12 +109,42 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         // HOD (OPTIONAL)
         if (dto.getHodId() != null) {
-            Teacher hod = teacherRepo.findById(dto.getHodId())
+            Teacher newHodTeacher = teacherRepo.findById(dto.getHodId())
                     .orElseThrow(() -> new RuntimeException("HOD not found"));
-            dept.setHod(hod);
 
-            hod.setDepartment(dept);
+            Teacher oldHodTeacher = dept.getHod();
+
+            // Only act if the HOD is actually changing
+            if (oldHodTeacher == null || !oldHodTeacher.getId().equals(newHodTeacher.getId())) {
+
+                // 1. CLEAR HOD role for ANYONE in this department to ensure only one HOD
+                List<User> currentDeptUsers = userRepo.findByTeacher_DepartmentId(dept.getId());
+                for (User u : currentDeptUsers) {
+                    if (u.getRole() == User.userRole.HOD) {
+                        u.setRole(User.userRole.TEACHER);
+                        userRepo.save(u);
+                    }
+                }
+
+                // 2. Set role of new HOD to HOD
+                userRepo.findByTeacherId(newHodTeacher.getId()).ifPresent(u -> {
+                    u.setRole(User.userRole.HOD);
+                    userRepo.save(u);
+                });
+
+                dept.setHod(newHodTeacher);
+                newHodTeacher.setDepartment(dept);
+                teacherRepo.save(newHodTeacher);
+            }
         } else {
+            // HOD is being removed
+            Teacher oldHodTeacher = dept.getHod();
+            if (oldHodTeacher != null) {
+                userRepo.findByTeacherId(oldHodTeacher.getId()).ifPresent(u -> {
+                    u.setRole(User.userRole.TEACHER);
+                    userRepo.save(u);
+                });
+            }
             dept.setHod(null);
         }
     }

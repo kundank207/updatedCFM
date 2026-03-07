@@ -1,10 +1,12 @@
 package com.mitmeerut.CFM_Portal.Controller;
 
-import com.mitmeerut.CFM_Portal.Model.*;
+import com.mitmeerut.CFM_Portal.Model.Comment;
+import com.mitmeerut.CFM_Portal.Model.Teacher;
+import com.mitmeerut.CFM_Portal.Model.CourseFile;
+import com.mitmeerut.CFM_Portal.Model.User;
+import com.mitmeerut.CFM_Portal.Model.Notification;
 import com.mitmeerut.CFM_Portal.Repository.CommentRepository;
 import com.mitmeerut.CFM_Portal.Repository.CourseFileRepository;
-import com.mitmeerut.CFM_Portal.Repository.DocumentRepository;
-import com.mitmeerut.CFM_Portal.Repository.HeadingRepository;
 import com.mitmeerut.CFM_Portal.Repository.NotificationRepository;
 import com.mitmeerut.CFM_Portal.Repository.UserRepository;
 import com.mitmeerut.CFM_Portal.security.user.CustomUserDetails;
@@ -24,24 +26,21 @@ public class CommentController {
 
     private final CommentRepository commentRepository;
     private final CourseFileRepository courseFileRepository;
-    private final HeadingRepository headingRepository;
-    private final DocumentRepository documentRepository;
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
+    private final com.mitmeerut.CFM_Portal.Service.CommentService commentService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public CommentController(CommentRepository commentRepository,
             CourseFileRepository courseFileRepository,
-            HeadingRepository headingRepository,
-            DocumentRepository documentRepository,
             NotificationRepository notificationRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            com.mitmeerut.CFM_Portal.Service.CommentService commentService) {
         this.commentRepository = commentRepository;
         this.courseFileRepository = courseFileRepository;
-        this.headingRepository = headingRepository;
-        this.documentRepository = documentRepository;
         this.notificationRepository = notificationRepository;
         this.userRepository = userRepository;
+        this.commentService = commentService;
     }
 
     // ==================== GET COMMENTS ====================
@@ -159,49 +158,43 @@ public class CommentController {
             return ResponseEntity.badRequest().body(errorMap);
         }
 
+        // Determine role for status update
+        String role = "TEACHER";
+        if (user.getAuthorities().stream().anyMatch(a -> a.getAuthority().contains("SUBJECTHEAD"))) {
+            role = "SUBJECT_HEAD";
+        } else if (user.getAuthorities().stream().anyMatch(a -> a.getAuthority().contains("HOD"))) {
+            role = "HOD";
+        }
+
+        if (request.documentId != null) {
+            // Use the new service method
+            commentService.addComment(request.documentId, request.text, role, teacher.getId());
+
+            Map<String, Object> success = new HashMap<>();
+            success.put("message", "Comment added and status updated");
+            return ResponseEntity.ok(success);
+        }
+
+        // Fallback for non-document comments (legacy behavior)
         Comment comment = new Comment();
         comment.setAuthor(teacher);
         comment.setText(request.text);
         comment.setCreatedAt(LocalDateTime.now());
         comment.setIsReceived(false);
 
-        // Set course file
         if (request.courseFileId != null) {
             CourseFile cf = courseFileRepository.findById(request.courseFileId)
                     .orElseThrow(() -> new RuntimeException("Course file not found"));
             comment.setCourseFile(cf);
         }
 
-        // Set heading (optional)
-        if (request.headingId != null) {
-            Heading heading = headingRepository.findById(request.headingId)
-                    .orElseThrow(() -> new RuntimeException("Heading not found"));
-            comment.setHeading(heading);
-        }
-
-        // Set document (optional)
-        if (request.documentId != null) {
-            Document doc = documentRepository.findById(request.documentId)
-                    .orElseThrow(() -> new RuntimeException("Document not found"));
-            comment.setDocument(doc);
-        }
-
         Comment saved = commentRepository.save(comment);
 
-        // Create notification for course file owner if comment is on their file
-        if (request.courseFileId != null) {
-            CourseFile courseFile = courseFileRepository.findById(request.courseFileId).orElse(null);
-            if (courseFile != null && courseFile.getCreatedBy() != null) {
-                // Don't notify if commenting on own file
-                if (!courseFile.getCreatedBy().getId().equals(teacher.getId())) {
-                    createNotificationForComment(courseFile.getCreatedBy(), teacher, courseFile, saved);
-                }
-
-                // If Subject Head is commenting on a document, auto-update status to RETURNED
-                if (request.documentId != null && isSubjectHead(teacher)) {
-                    courseFile.setStatus("RETURNED_BY_SUBJECT_HEAD");
-                    courseFileRepository.save(courseFile);
-                }
+        // Create notification for course file owner
+        if (request.courseFileId != null && saved.getCourseFile() != null) {
+            Teacher owner = saved.getCourseFile().getCreatedBy();
+            if (owner != null && !owner.getId().equals(teacher.getId())) {
+                createNotificationForComment(owner, teacher, saved.getCourseFile(), saved);
             }
         }
 
@@ -393,15 +386,23 @@ public class CommentController {
         return name.substring(0, Math.min(2, name.length())).toUpperCase();
     }
 
-    // Helper method to check if teacher is a Subject Head for any course
-    private boolean isSubjectHead(Teacher teacher) {
-        // Check if this teacher has any CourseTeacher records with isSubjectHead = true
-        // This is a simplified check - you may want to make it more specific
-        return teacher.getDesignation() != null &&
-                teacher.getDesignation().toLowerCase().contains("subject head");
+    // ==================== REQUEST DTOs ====================
+
+    public static class CreateCommentRequest {
+        public Long courseFileId;
+        public Long headingId;
+        public Long documentId;
+        public String text;
     }
 
-    // Create notification when someone comments on a course file
+    public static class ReplyRequest {
+        public String text;
+    }
+
+    public static class UpdateCommentRequest {
+        public String text;
+    } // Create notification when someone comments on a course file
+
     private void createNotificationForComment(Teacher recipient, Teacher commenter, CourseFile courseFile,
             Comment comment) {
         try {
@@ -432,6 +433,7 @@ public class CommentController {
     }
 
     // Create notification when someone replies to a comment
+
     private void createNotificationForReply(Teacher recipient, Teacher replier, Comment parentComment) {
         try {
             Optional<User> userOpt = userRepository.findByTeacher_Id(recipient.getId());
@@ -459,22 +461,5 @@ public class CommentController {
             // Log error but don't fail the reply creation
             System.err.println("Error creating notification: " + e.getMessage());
         }
-    }
-
-    // ==================== REQUEST DTOs ====================
-
-    public static class CreateCommentRequest {
-        public Long courseFileId;
-        public Long headingId;
-        public Long documentId;
-        public String text;
-    }
-
-    public static class ReplyRequest {
-        public String text;
-    }
-
-    public static class UpdateCommentRequest {
-        public String text;
     }
 }

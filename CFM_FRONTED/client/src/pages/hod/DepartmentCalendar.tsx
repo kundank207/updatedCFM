@@ -4,15 +4,26 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, Calendar as CalendarIcon } fro
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { getCalendar, deleteEvent } from "@/api/hodApi";
+import { getCalendarEvents, deleteCalendarEvent, createCalendarEvent } from "@/api/hodApi";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 
 interface Event {
     id: number;
     title: string;
     description: string;
-    eventDate: string;
-    eventType: "MEETING" | "EXAM" | "DEADLINE";
+    date: string;
+    type: "MEETING" | "EXAM" | "DEADLINE";
 }
 
 export default function DepartmentCalendar() {
@@ -20,6 +31,13 @@ export default function DepartmentCalendar() {
     const [currentDate, setCurrentDate] = useState(new Date());
     const [events, setEvents] = useState<Event[]>([]);
     const [loading, setLoading] = useState(true);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [newEvent, setNewEvent] = useState({
+        title: "",
+        description: "",
+        date: format(new Date(), "yyyy-MM-dd"),
+        type: "DEADLINE" as const,
+    });
 
     useEffect(() => {
         loadEvents();
@@ -27,12 +45,30 @@ export default function DepartmentCalendar() {
 
     const loadEvents = async () => {
         try {
-            const data = await getCalendar();
-            setEvents(data);
+            const data = await getCalendarEvents();
+            // The API returns { events: [], upcoming: [] }
+            setEvents(data.events || []);
         } catch (err) {
             console.error(err);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleCreateEvent = async () => {
+        try {
+            await createCalendarEvent(newEvent);
+            toast({ title: "Success", description: "Event created successfully" });
+            setIsModalOpen(false);
+            setNewEvent({
+                title: "",
+                description: "",
+                date: format(new Date(), "yyyy-MM-dd"),
+                type: "DEADLINE",
+            });
+            loadEvents();
+        } catch (err) {
+            toast({ title: "Error", description: "Failed to create event", variant: "destructive" });
         }
     };
 
@@ -42,11 +78,11 @@ export default function DepartmentCalendar() {
     });
 
     const getEventsForDay = (day: Date) =>
-        events.filter(e => isSameDay(new Date(e.eventDate), day));
+        events.filter(e => isSameDay(new Date(e.date), day));
 
     const handleDelete = async (id: number) => {
         try {
-            await deleteEvent(id);
+            await deleteCalendarEvent(id);
             setEvents(events.filter(e => e.id !== id));
             toast({ title: "Success", description: "Event removed" });
         } catch (err) {
@@ -58,8 +94,8 @@ export default function DepartmentCalendar() {
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <h1 className="text-3xl font-bold">Department Calendar</h1>
-                <Button onClick={() => toast({ title: "Note", description: "Creation modal would go here" })}>
-                    <Plus className="h-4 w-4 mr-2" /> Add Event
+                <Button onClick={() => setIsModalOpen(true)}>
+                    <Plus className="h-4 w-4 mr-2" /> Add Event / Deadline
                 </Button>
             </div>
 
@@ -108,11 +144,13 @@ export default function DepartmentCalendar() {
                             events.slice(0, 10).map(e => (
                                 <div key={e.id} className="flex gap-3 justify-between p-3 border rounded-lg bg-muted/30">
                                     <div className="space-y-1">
-                                        <Badge variant="outline">{e.eventType}</Badge>
+                                        <Badge variant="outline" className={e.type === "DEADLINE" ? "border-orange-500 text-orange-600" : ""}>
+                                            {e.type}
+                                        </Badge>
                                         <p className="font-medium text-sm">{e.title}</p>
                                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                                             <CalendarIcon className="h-3 w-3" />
-                                            {format(new Date(e.eventDate), "PPP")}
+                                            {format(new Date(e.date), "PPP")}
                                         </p>
                                     </div>
                                     <Button variant="ghost" size="icon" onClick={() => handleDelete(e.id)} className="text-destructive hover:bg-destructive/10">
@@ -124,6 +162,66 @@ export default function DepartmentCalendar() {
                     </CardContent>
                 </Card>
             </div>
+
+            {/* CREATE EVENT MODAL */}
+            <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Create New Department Event</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="title">Event Title</Label>
+                            <Input
+                                id="title"
+                                value={newEvent.title}
+                                onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
+                                placeholder="e.g. Syllabus Submission Deadline"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="date">Date</Label>
+                                <Input
+                                    id="date"
+                                    type="date"
+                                    value={newEvent.date}
+                                    onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value })}
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="type">Event Type</Label>
+                                <Select
+                                    value={newEvent.type}
+                                    onValueChange={(val: any) => setNewEvent({ ...newEvent, type: val })}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Select type" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="DEADLINE">Deadline</SelectItem>
+                                        <SelectItem value="MEETING">Meeting</SelectItem>
+                                        <SelectItem value="EXAM">Exam</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="description">Description</Label>
+                            <Textarea
+                                id="description"
+                                value={newEvent.description}
+                                onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })}
+                                placeholder="Details about this event..."
+                            />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
+                        <Button onClick={handleCreateEvent} disabled={!newEvent.title}>Create Event</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

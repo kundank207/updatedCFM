@@ -1,34 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Search, Send, User, Circle, MessageSquare } from "lucide-react";
+import { Search, Send, Circle, MessageSquare, MoreVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSocket } from "@/contexts/SocketContext";
 import { adminApi } from "@/api/adminApi";
 import { notificationApi } from "@/api/notificationApi";
 import { safeFormatDistanceToNow } from "@/utils/dateUtils";
-
-interface ChatPartner {
-    id: number;
-    username: string;
-    email: string;
-    role: string;
-    isActive: boolean;
-    unreadCount?: number;
-}
-
-interface Message {
-    id: number;
-    content: string;
-    senderId: number;
-    receiverId: number;
-    sentAt: string;
-    seen: boolean;
-}
+import { UserAvatar } from "@/components/common/UserAvatar";
 
 export default function AdminChat() {
     const { user } = useAuth();
@@ -70,9 +58,8 @@ export default function AdminChat() {
             try {
                 const data = await adminApi.getChatHistory(selectedTeacher.id);
                 setMessages(data);
-                // Mark as seen and clear notifications
+                // Mark as seen
                 await adminApi.markChatAsSeen(selectedTeacher.id);
-                await notificationApi.clearChatBySender(selectedTeacher.id);
 
                 // Update local counts
                 setTeachers(prev => prev.map(t =>
@@ -87,31 +74,32 @@ export default function AdminChat() {
         };
 
         loadChat();
+
+        // Setup polling
+        const interval = setInterval(loadChat, 5000);
+        return () => clearInterval(interval);
     }, [selectedTeacher]);
 
     // WebSocket subscription for new messages
     useEffect(() => {
         if (!client || !isConnected || !user) return;
 
-        const topic = `/topic/chat/admin/${user.id}`;
-        const subscription = client.subscribe(topic, (message) => {
-            const newMsg = JSON.parse(message.body);
+        const topic = `/topic/chat/user/${user.id}`;
+        const subscription = client.subscribe(topic, (messageBody) => {
+            const newMsg = JSON.parse(messageBody.body);
 
             // If message is from current selected teacher, add to messages
-            if (selectedTeacher && newMsg.senderId === selectedTeacher.id) {
-                setMessages(prev => [...prev, {
-                    id: newMsg.id,
-                    senderName: selectedTeacher.username,
-                    content: newMsg.content,
-                    timestamp: newMsg.sentAt,
-                    type: "CHAT"
-                }]);
+            if (selectedTeacher && (newMsg.senderId === selectedTeacher.id || newMsg.senderId === user.id)) {
+                setMessages(prev => {
+                    const exists = prev.some(m => m.id === newMsg.id);
+                    if (exists) return prev;
+                    return [...prev, newMsg];
+                });
                 scrollToBottom();
-                // Mark as seen immediately
-                adminApi.markChatAsSeen(selectedTeacher.id);
-                notificationApi.clearChatBySender(selectedTeacher.id);
+                if (newMsg.senderId === selectedTeacher.id) {
+                    adminApi.markChatAsSeen(selectedTeacher.id);
+                }
             } else {
-                // Increment unread count for teacher in list
                 setTeachers(prev => prev.map(t =>
                     t.id === newMsg.senderId ? { ...t, unreadCount: (t.unreadCount || 0) + 1 } : t
                 ));
@@ -123,12 +111,6 @@ export default function AdminChat() {
         };
     }, [client, isConnected, user, selectedTeacher]);
 
-    useEffect(() => {
-        if (scrollRef.current) {
-            scrollRef.current.scrollIntoView({ behavior: "smooth" });
-        }
-    }, [messages]);
-
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!inputText.trim() || !selectedTeacher || !user) return;
@@ -137,8 +119,19 @@ export default function AdminChat() {
             const msg = await adminApi.sendPrivateMessage(selectedTeacher.id, inputText);
             setMessages(prev => [...prev, msg]);
             setInputText("");
+            scrollToBottom();
         } catch (error) {
             console.error("Failed to send message", error);
+        }
+    };
+
+    const handleDeleteMessage = async (messageId: number) => {
+        try {
+            // Optimistic update
+            setMessages(prev => prev.filter(m => m.id !== messageId));
+            await adminApi.deleteMessage(messageId);
+        } catch (error) {
+            console.error("Failed to delete message", error);
         }
     };
 
@@ -179,10 +172,13 @@ export default function AdminChat() {
                                     }`}
                             >
                                 <div className="relative">
-                                    <Avatar className="h-10 w-10 border-2 border-background">
-                                        <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${teacher.name}`} />
-                                        <AvatarFallback>{(teacher.name || "U").substring(0, 2).toUpperCase()}</AvatarFallback>
-                                    </Avatar>
+                                    <UserAvatar
+                                        firstName={teacher.name}
+                                        lastName=""
+                                        imageUrl={teacher.profileImageUrl}
+                                        size="sm"
+                                        className="h-10 w-10 border-2 border-background shadow-sm"
+                                    />
                                     {teacher.isOnline && (
                                         <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-background rounded-full" />
                                     )}
@@ -210,10 +206,13 @@ export default function AdminChat() {
                     <>
                         <div className="p-4 border-b flex items-center justify-between bg-muted/30">
                             <div className="flex items-center gap-3">
-                                <Avatar className="h-10 w-10">
-                                    <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${selectedTeacher.name}`} />
-                                    <AvatarFallback>{(selectedTeacher.name || "U").substring(0, 2).toUpperCase()}</AvatarFallback>
-                                </Avatar>
+                                <UserAvatar
+                                    firstName={selectedTeacher.name}
+                                    lastName=""
+                                    imageUrl={selectedTeacher.profileImageUrl}
+                                    size="sm"
+                                    className="h-10 w-10 shadow-sm"
+                                />
                                 <div>
                                     <h3 className="font-bold text-sm">{selectedTeacher.name}</h3>
                                     <div className="flex items-center gap-1.5">
@@ -226,7 +225,7 @@ export default function AdminChat() {
                             </div>
                         </div>
 
-                        <ScrollArea className="flex-1 p-6">
+                        <ScrollArea className="flex-1 p-6 bg-[#efeae2] dark:bg-gray-900">
                             <div className="space-y-4">
                                 {messages.length === 0 ? (
                                     <div className="flex flex-col items-center justify-center h-full text-muted-foreground opacity-50 pt-20">
@@ -237,17 +236,46 @@ export default function AdminChat() {
                                     messages.map((msg, idx) => {
                                         const isMe = msg.senderId === user?.id;
                                         return (
-                                            <div key={msg.id || idx} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
-                                                <div className={`max-w-[70%] space-y-1`}>
-                                                    <div className={`p-3 rounded-2xl text-sm shadow-sm ${isMe
-                                                        ? "bg-primary text-primary-foreground rounded-tr-none"
-                                                        : "bg-muted rounded-tl-none"
+                                            <div key={msg.id || idx} className={`flex ${isMe ? "justify-end" : "justify-start"} items-end gap-2 group mb-2`}>
+                                                {!isMe && (
+                                                    <UserAvatar
+                                                        firstName={selectedTeacher.name}
+                                                        lastName=""
+                                                        imageUrl={selectedTeacher.profileImageUrl}
+                                                        size="sm"
+                                                        className="h-8 w-8 shrink-0 mb-1 rounded-full border shadow-sm"
+                                                    />
+                                                )}
+                                                <div className={`relative max-w-[70%] space-y-1`}>
+                                                    <div className={`p-3 rounded-2xl text-sm shadow-sm relative group-hover:shadow-md transition-all ${isMe
+                                                        ? "bg-[#d9fdd3] text-gray-900 rounded-tr-none dark:bg-green-700 dark:text-white"
+                                                        : "bg-white text-gray-900 rounded-tl-none border border-gray-100 dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700"
                                                         }`}>
-                                                        {msg.content}
+                                                        <p className="leading-relaxed whitespace-pre-wrap pr-4 pb-2">{msg.message}</p>
+                                                        <div className={`flex items-center justify-end gap-1 mt-[-6px] `}>
+                                                            <span className={`text-[10px] ${isMe ? "text-gray-500 dark:text-gray-300" : "text-gray-400"}`}>
+                                                                {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now"}
+                                                            </span>
+                                                            {isMe && (msg.seen ? <span className="text-blue-500 text-[10px] font-bold">✓✓</span> : <span className="text-gray-400 text-[10px] font-bold">✓</span>)}
+                                                        </div>
+
+                                                        {/* Delete Menu */}
+                                                        <div className={`absolute top-0 ${isMe ? "-left-10" : "-right-10"} opacity-0 group-hover:opacity-100 transition-opacity z-10`}>
+                                                            <DropdownMenu>
+                                                                <DropdownMenuTrigger asChild>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-background/50 hover:bg-background shadow-sm">
+                                                                        <MoreVertical className="h-4 w-4" />
+                                                                    </Button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent align={isMe ? "end" : "start"}>
+                                                                    <DropdownMenuItem className="text-destructive focus:text-destructive cursor-pointer" onClick={() => handleDeleteMessage(msg.id)}>
+                                                                        <Trash2 className="mr-2 h-4 w-4" />
+                                                                        Delete for me
+                                                                    </DropdownMenuItem>
+                                                                </DropdownMenuContent>
+                                                            </DropdownMenu>
+                                                        </div>
                                                     </div>
-                                                    <p className={`text-[10px] text-muted-foreground px-1 ${isMe ? "text-right" : "text-left"}`}>
-                                                        {msg.sentAt ? safeFormatDistanceToNow(msg.sentAt, { addSuffix: true }) : "just now"}
-                                                    </p>
                                                 </div>
                                             </div>
                                         );
@@ -257,14 +285,14 @@ export default function AdminChat() {
                             </div>
                         </ScrollArea>
 
-                        <form onSubmit={handleSendMessage} className="p-4 bg-muted/30 border-t flex gap-2">
+                        <form onSubmit={handleSendMessage} className="p-4 bg-background border-t flex gap-2 shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
                             <Input
-                                placeholder="Write a message..."
-                                className="flex-1 bg-background border-none focus-visible:ring-1"
+                                placeholder="Type your message here..."
+                                className="flex-1 bg-muted/30 border-none focus-visible:ring-1"
                                 value={inputText}
                                 onChange={(e) => setInputText(e.target.value)}
                             />
-                            <Button type="submit" size="icon" disabled={!inputText.trim()}>
+                            <Button type="submit" size="icon" disabled={!inputText.trim()} className="shrink-0 shadow-md">
                                 <Send className="h-4 w-4" />
                             </Button>
                         </form>

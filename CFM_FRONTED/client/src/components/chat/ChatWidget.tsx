@@ -1,23 +1,30 @@
 import React, { useState, useEffect, useRef } from "react";
-import { MessageCircle, X, Send, Minimize2, Maximize2 } from "lucide-react";
+import { MessageCircle, X, Send, Minimize2, Maximize2, MoreVertical, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useSocket } from "@/contexts/SocketContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { authFetch } from "@/utils/authFetch";
+import { authFetch, safeJson } from "@/utils/authFetch";
+import { adminApi } from "@/api/adminApi";
 import { safeFormatDistanceToNow } from "@/utils/dateUtils";
-import { notificationApi } from "@/api/notificationApi";
+import { UserAvatar } from "../common/UserAvatar";
 
 interface ChatMessage {
     id?: number;
     senderId?: number;
     senderName: string;
-    content: string;
+    senderProfileImageUrl?: string;
+    message: string;
     timestamp: string;
-    type: "CHAT" | "JOIN" | "LEAVE";
+    seen: boolean;
 }
 
 export function ChatWidget(): React.ReactElement | null {
@@ -30,44 +37,55 @@ export function ChatWidget(): React.ReactElement | null {
     const [inputText, setInputText] = useState("");
     const scrollRef = useRef<HTMLDivElement>(null);
 
-    const departmentId = user?.departmentId || 1;
-    const departmentTopic = `/topic/department/${departmentId}`;
-    const adminTopic = user ? `/topic/chat/teacher/${user.id}` : "";
+    const chatId = activeTab === "department" ? "department" : "1";
 
-    const activeTopic = activeTab === "department" ? departmentTopic : adminTopic;
+    useEffect(() => {
+        if (!client || !isConnected || !user) return;
+
+        const deptTopic = `/topic/department/${user.departmentId}`;
+        const userTopic = `/topic/chat/user/${user.id}`;
+
+        const handleMessage = (msg: any) => {
+            const newMsg = JSON.parse(msg.body);
+            // Only add if relevant to current tab
+            // For department tab: must match department topic (implicit if we filter by source or just add)
+            // For admin tab: must be private message
+
+            // Simplification: Add to messages if current tab matches context
+            // If activeTab is department, and message has departmentId, add it.
+            // If activeTab is admin, and message is private (isAdminHelp=true or receiverId=user.id), add it.
+
+            if (activeTab === "department" && newMsg.departmentId == user.departmentId) {
+                setMessages(prev => {
+                    if (prev.some(m => m.id === newMsg.id)) return prev;
+                    return [...prev, newMsg];
+                });
+                scrollToBottom();
+            } else if (activeTab === "admin" && (newMsg.isAdminHelp || newMsg.senderId === user.id || newMsg.receiverId === user.id)) { // senderId check is for self-sent sync
+                setMessages(prev => {
+                    if (prev.some(m => m.id === newMsg.id)) return prev;
+                    return [...prev, newMsg];
+                });
+                scrollToBottom();
+            }
+        };
+
+        const deptSub = client.subscribe(deptTopic, handleMessage);
+        const userSub = client.subscribe(userTopic, handleMessage);
+
+        return () => {
+            deptSub.unsubscribe();
+            userSub.unsubscribe();
+        };
+    }, [client, isConnected, user, activeTab]);
 
     useEffect(() => {
         if (isOpen) {
-            setMessages([]); // Clear and reload for new context
             loadChatHistory();
-
-            if (activeTab === 'admin') {
-                notificationApi.clearChatBySender(1); // Assuming admin ID 1
-            }
+            const interval = setInterval(loadChatHistory, 5000);
+            return () => clearInterval(interval);
         }
     }, [isOpen, activeTab]);
-
-    useEffect(() => {
-        if (!client || !isConnected || !isOpen || !activeTopic) return;
-
-        const subscription = client.subscribe(activeTopic, (message) => {
-            const chatMsg = JSON.parse(message.body);
-            // Transform backend Message entity to frontend ChatMessage if needed
-            const formattedMsg: ChatMessage = {
-                id: chatMsg.id,
-                senderName: chatMsg.senderName || (chatMsg.senderId === user?.id ? user?.username : "Admin"),
-                content: chatMsg.content,
-                timestamp: chatMsg.timestamp || chatMsg.sentAt || new Date().toISOString(),
-                type: "CHAT"
-            };
-            setMessages((prev) => [...prev, formattedMsg]);
-            scrollToBottom();
-        });
-
-        return () => {
-            subscription.unsubscribe();
-        };
-    }, [client, isConnected, isOpen, activeTopic]);
 
     useEffect(() => {
         scrollToBottom();
@@ -75,24 +93,14 @@ export function ChatWidget(): React.ReactElement | null {
 
     const loadChatHistory = async () => {
         try {
-            let url = "";
-            if (activeTab === "department") {
-                url = `/api/chat/history?type=DEPARTMENT&id=${departmentId}`;
-            } else {
-                url = `/api/chat/private/history/1`; // Assuming admin ID 1 is the help desk
-            }
-
-            const res = await authFetch(url);
+            const res = await authFetch(`/api/chat/${chatId}/messages`);
             if (res.ok) {
-                const data = await res.json();
-                const formatted = data.map((m: any) => ({
-                    id: m.id,
-                    senderName: m.sender?.username || m.senderName || (m.senderId === user?.id ? user?.username : "Admin"),
-                    content: m.content,
-                    timestamp: m.sentAt || m.timestamp,
-                    type: "CHAT"
-                }));
-                setMessages(formatted);
+                const data = await safeJson(res);
+                const fetchedMessages = data?.messages || [];
+                // Only update if data changed to avoid flash
+                if (JSON.stringify(fetchedMessages) !== JSON.stringify(messages)) {
+                    setMessages(fetchedMessages);
+                }
             }
         } catch (error) {
             console.error("Failed to load chat history", error)
@@ -106,44 +114,30 @@ export function ChatWidget(): React.ReactElement | null {
     };
 
     const sendMessage = async () => {
-        if (!inputText.trim() || !client || !isConnected) return;
+        if (!inputText.trim()) return;
 
-        if (activeTab === "department") {
-            const chatMessage = {
-                sender: user?.username,
-                content: inputText,
-                type: 'CHAT',
-                channelType: 'DEPARTMENT',
-                channelId: departmentId
-            };
-            client.publish({
-                destination: "/app/chat.sendMessage",
-                body: JSON.stringify(chatMessage),
+        try {
+            const res = await authFetch(`/api/chat/${chatId}/send`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: inputText })
             });
-        } else {
-            // Private message to Admin
-            try {
-                const res = await authFetch(`/api/chat/private/send`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ receiverId: 1, content: inputText }) // To Admin
-                });
-                if (res.ok) {
-                    const msg = await res.json();
-                    setMessages(prev => [...prev, {
-                        id: msg.id,
-                        senderName: user?.username || "Me",
-                        content: msg.content,
-                        timestamp: msg.sentAt,
-                        type: "CHAT"
-                    }]);
-                }
-            } catch (error) {
-                console.error("Failed to send private message", error);
+            if (res.ok) {
+                setInputText("");
+                loadChatHistory();
             }
+        } catch (error) {
+            console.error("Failed to send message", error);
         }
+    };
 
-        setInputText("");
+    const handleDeleteMessage = async (messageId: number) => {
+        try {
+            setMessages(prev => prev.filter(m => m.id !== messageId));
+            await adminApi.deleteMessage(messageId);
+        } catch (error) {
+            console.error("Failed to delete message", error);
+        }
     };
 
     if (!user || user.role === "ADMIN") return null;
@@ -197,35 +191,63 @@ export function ChatWidget(): React.ReactElement | null {
 
             {!isMinimized && (
                 <>
-                    <CardContent className="flex-1 p-0 overflow-hidden flex flex-col bg-background">
+                    <CardContent className="flex-1 p-0 overflow-hidden flex flex-col bg-[#efeae2] dark:bg-gray-900">
                         <ScrollArea className="flex-1 p-4">
                             <div className="flex flex-col gap-3">
                                 {messages.map((msg, idx) => {
-                                    const isMe = msg.senderName === user.username;
+                                    const isMe = msg.senderId === user.id;
                                     return (
                                         <div
                                             key={msg.id || idx}
-                                            className={`flex gap-2 max-w-[85%] ${isMe ? "ml-auto flex-row-reverse" : ""} `}
+                                            className={`flex gap-2 max-w-[85%] ${isMe ? "ml-auto flex-row-reverse" : "mr-auto"} group items-end mb-2`}
                                         >
                                             {!isMe && (
-                                                <Avatar className="h-7 w-7 mt-1 border">
-                                                    <AvatarFallback className="text-[10px] bg-muted">
-                                                        {msg.senderName?.substring(0, 2).toUpperCase()}
-                                                    </AvatarFallback>
-                                                </Avatar>
+                                                <UserAvatar
+                                                    firstName={msg.senderName}
+                                                    lastName=""
+                                                    imageUrl={msg.senderProfileImageUrl}
+                                                    size="sm"
+                                                    className="h-8 w-8 shrink-0 rounded-full border shadow-sm"
+                                                />
                                             )}
-                                            <div className="space-y-1">
-                                                {!isMe && <p className="text-[10px] text-muted-foreground ml-1">{msg.senderName}</p>}
+                                            <div className="space-y-1 relative">
+                                                {!isMe && idx > 0 && messages[idx - 1]?.senderId !== msg.senderId && (
+                                                    <p className="text-[10px] text-muted-foreground ml-1 font-semibold mb-1">
+                                                        {msg.senderName}
+                                                    </p>
+                                                )}
                                                 <div
-                                                    className={`p-2.5 rounded-2xl text-sm shadow-sm ${isMe
-                                                        ? "bg-primary text-primary-foreground rounded-tr-none"
-                                                        : "bg-muted rounded-tl-none text-foreground"
+                                                    className={`p-3 rounded-2xl text-sm shadow-sm relative group-hover:shadow-md transition-all ${isMe
+                                                        ? "bg-[#d9fdd3] text-gray-900 rounded-tr-none dark:bg-green-700 dark:text-white"
+                                                        : "bg-white text-gray-900 rounded-tl-none border border-gray-100 dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700"
                                                         } `}
                                                 >
-                                                    <p>{msg.content}</p>
-                                                    <span className="text-[9px] opacity-70 block text-right mt-1">
-                                                        {msg.timestamp ? safeFormatDistanceToNow(msg.timestamp, { addSuffix: true }) : "just now"}
-                                                    </span>
+                                                    <p className="leading-relaxed whitespace-pre-wrap pr-4 pb-2">{msg.message}</p>
+                                                    <div className={`flex items-center justify-end gap-1 mt-[-6px] `}>
+                                                        <span className={`text-[10px] ${isMe ? "text-gray-500 dark:text-gray-300" : "text-gray-400"}`}>
+                                                            {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now"}
+                                                        </span>
+                                                        {isMe && (msg.seen ? <span className="text-blue-500 text-[10px] font-bold">✓✓</span> : <span className="text-gray-400 text-[10px] font-bold">✓</span>)}
+                                                    </div>
+
+                                                    {/* Delete Menu */}
+                                                    {msg.id && (
+                                                        <div className={`absolute top-0 ${isMe ? "-left-10" : "-right-10"} opacity-0 group-hover:opacity-100 transition-opacity z-10`}>
+                                                            <DropdownMenu>
+                                                                <DropdownMenuTrigger asChild>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-background/50 hover:bg-background shadow-sm">
+                                                                        <MoreVertical className="h-4 w-4" />
+                                                                    </Button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent align={isMe ? "end" : "start"}>
+                                                                    <DropdownMenuItem className="text-destructive focus:text-destructive text-xs cursor-pointer" onClick={() => handleDeleteMessage(msg.id!)}>
+                                                                        <Trash2 className="mr-2 h-3 w-3" />
+                                                                        Delete for me
+                                                                    </DropdownMenuItem>
+                                                                </DropdownMenuContent>
+                                                            </DropdownMenu>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>

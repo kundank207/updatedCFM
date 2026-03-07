@@ -12,6 +12,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import java.io.IOException;
 
@@ -25,7 +26,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         public JwtAuthFilter(
                         JwtTokenProvider tokenProvider,
                         CustomUserDetailsService userDetailsService,
-                        CorsConfigurationSource corsConfigurationSource) {
+                        @Qualifier("corsConfigurationSource") CorsConfigurationSource corsConfigurationSource) {
                 this.tokenProvider = tokenProvider;
                 this.userDetailsService = userDetailsService;
                 this.corsConfigurationSource = corsConfigurationSource;

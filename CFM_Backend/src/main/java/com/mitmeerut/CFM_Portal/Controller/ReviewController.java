@@ -49,17 +49,46 @@ public class ReviewController {
 
         Map<String, Object> response = new HashMap<>();
         response.put("id", courseFile.getId());
-        response.put("status", courseFile.getStatus());
+
+        // Map status for frontend (keeping it simple and aligned with enum)
+        String statusStr = courseFile.getStatus().name();
+        if (courseFile.getStatus() == ApprovalStatus.SUBMITTED) {
+            statusStr = "SUBMITTED";
+        } else if (courseFile.getStatus() == ApprovalStatus.UNDER_REVIEW_HOD) {
+            statusStr = "UNDER_REVIEW_HOD";
+        } else if (courseFile.getStatus() == ApprovalStatus.REJECTED) {
+            statusStr = "REJECTED";
+        } else if (courseFile.getStatus() == ApprovalStatus.APPROVED) {
+            statusStr = "APPROVED";
+        } else if (courseFile.getStatus() == ApprovalStatus.FINAL_APPROVED) {
+            statusStr = "FINAL_APPROVED";
+        }
+
+        response.put("status", statusStr);
+
         if (courseFile.getCourse() != null) {
             response.put("courseCode", courseFile.getCourse().getCode());
             response.put("courseTitle", courseFile.getCourse().getTitle());
+            Map<String, Object> courseMap = new HashMap<>();
+            courseMap.put("id", courseFile.getCourse().getId());
+            courseMap.put("code", courseFile.getCourse().getCode());
+            courseMap.put("title", courseFile.getCourse().getTitle());
+            response.put("course", courseMap);
         }
+
         if (courseFile.getCreatedBy() != null) {
             response.put("teacherName", courseFile.getCreatedBy().getName());
+            Map<String, Object> teacherMap = new HashMap<>();
+            teacherMap.put("id", courseFile.getCreatedBy().getId());
+            teacherMap.put("name", courseFile.getCreatedBy().getName());
+            response.put("createdBy", teacherMap);
         }
+
         response.put("academicYear", courseFile.getAcademicYear());
         response.put("section", courseFile.getSection());
+        response.put("revisionNumber", courseFile.getRevisionNumber());
         response.put("submittedDate", courseFile.getCreatedAt());
+        response.put("createdAt", courseFile.getCreatedAt());
 
         return ResponseEntity.ok(response);
     }
@@ -75,14 +104,15 @@ public class ReviewController {
         List<Heading> rootHeadings = headingService.getHeadingsByCourseFile(courseFileId);
         List<Map<String, Object>> tree = new ArrayList<>();
 
+        String role = user.getRole() != null ? user.getRole().name() : "TEACHER";
         for (Heading heading : rootHeadings) {
-            tree.add(buildTreeNode(heading));
+            tree.add(buildTreeNode(heading, role));
         }
 
         return ResponseEntity.ok(tree);
     }
 
-    private Map<String, Object> buildTreeNode(Heading heading) {
+    private Map<String, Object> buildTreeNode(Heading heading, String role) {
         Map<String, Object> node = new HashMap<>();
         node.put("id", heading.getId());
         node.put("title", heading.getTitle());
@@ -95,21 +125,30 @@ public class ReviewController {
         List<Heading> children = headingService.getChildHeadings(heading.getId());
         List<Map<String, Object>> childNodes = new ArrayList<>();
         for (Heading child : children) {
-            childNodes.add(buildTreeNode(child));
+            childNodes.add(buildTreeNode(child, role));
         }
         node.put("children", childNodes);
 
-        // Get documents
-        List<Document> documents = documentService.getDocumentsByHeading(heading.getId());
+        // Get documents with role filtering
+        List<Document> documents = documentService.getDocumentsByHeadingAndRole(heading.getId(), role);
         List<Map<String, Object>> docList = new ArrayList<>();
         for (Document doc : documents) {
             Map<String, Object> docMap = new HashMap<>();
             docMap.put("id", doc.getId());
             docMap.put("fileName", doc.getFileName());
+            docMap.put("filePath", doc.getFilePath());
             docMap.put("fileSize", doc.getFileSize());
-            docMap.put("versionNo", doc.getVersionNo());
             docMap.put("uploadedAt", doc.getUploadedAt());
             docMap.put("type", doc.getType());
+            docMap.put("status", doc.getStatus());
+            docMap.put("versionNo", doc.getVersionNo());
+            docMap.put("submittedAt", doc.getSubmittedAt());
+            docMap.put("reviewDeadline", doc.getReviewDeadline());
+            docMap.put("reviewedAt", doc.getReviewedAt());
+            docMap.put("isActive", doc.getIsActive());
+            if (doc.getReviewedBy() != null) {
+                docMap.put("reviewedByName", doc.getReviewedBy().getName());
+            }
             docList.add(docMap);
         }
         node.put("documents", docList);
@@ -126,21 +165,27 @@ public class ReviewController {
     public ResponseEntity<CourseFile> approveBySubjectHead(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal CustomUserDetails user) {
-        return ResponseEntity.ok(courseFileService.approveBySubjectHead(id, user.getTeacher().getId()));
+        return ResponseEntity.ok(courseFileService.approveFile(id, user.getTeacher().getId()));
     }
 
     @PostMapping("/course-file/{id}/approve/hod")
     public ResponseEntity<CourseFile> approveByHod(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal CustomUserDetails user) {
-        return ResponseEntity.ok(courseFileService.approveByHod(id, user.getTeacher().getId()));
+        return ResponseEntity.ok(courseFileService.approveFile(id, user.getTeacher().getId()));
     }
 
     @PostMapping("/course-file/{id}/reject")
     public ResponseEntity<CourseFile> rejectCourseFile(
             @PathVariable("id") Long id,
-            @RequestBody Map<String, String> body) {
+            @RequestBody Map<String, String> body,
+            @AuthenticationPrincipal CustomUserDetails user) {
         String reason = body.get("reason");
-        return ResponseEntity.ok(courseFileService.rejectFile(id, reason));
+        String role = user.getAuthorities().stream()
+                .map(a -> a.getAuthority().replace("ROLE_", ""))
+                .filter(r -> r.equals("HOD") || r.equals("SUBJECTHEAD") || r.equals("SUBJECT_HEAD"))
+                .findFirst()
+                .orElse("TEACHER");
+        return ResponseEntity.ok(courseFileService.rejectFile(id, reason, role, user.getTeacher().getId()));
     }
 }

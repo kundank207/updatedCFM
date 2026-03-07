@@ -7,29 +7,36 @@ import java.time.LocalDateTime;
 @Table(name = "Template")
 public class Template {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
-    @Column(name = "department_id", nullable = false)
-    private Long departmentId;
+	@Column(name = "department_id", nullable = false)
+	private Long departmentId;
 
-    @Column(nullable = false)
-    private String name;
+	@Column(nullable = false)
+	private String name;
 
-    private String description;
+	private String description;
 
-    @Column(columnDefinition = "json")
-    private String structure;   // JSON string
+	@Column(columnDefinition = "json")
+	private String structure; // JSON string
 
-    @Column(columnDefinition = "json")
-    private String checklist;   // JSON string
+	@Column(columnDefinition = "json")
+	private String checklist; // JSON string
 
-    @Column(name = "created_by", nullable = false)
-    private Long createdBy;
+	@Column(name = "created_by", nullable = false)
+	private Long createdBy;
 
-    @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt = LocalDateTime.now();
+	@Enumerated(EnumType.STRING)
+	@Column(name = "template_type", nullable = false)
+	private TemplateType templateType = TemplateType.THEORY;
+
+	@Column(name = "sections_count")
+	private Integer sectionsCount = 0;
+
+	@Column(name = "created_at", updatable = false)
+	private LocalDateTime createdAt = LocalDateTime.now();
 
 	public Long getId() {
 		return id;
@@ -87,6 +94,22 @@ public class Template {
 		this.createdBy = createdBy;
 	}
 
+	public TemplateType getTemplateType() {
+		return templateType;
+	}
+
+	public void setTemplateType(TemplateType templateType) {
+		this.templateType = templateType;
+	}
+
+	public Integer getSectionsCount() {
+		return sectionsCount;
+	}
+
+	public void setSectionsCount(Integer sectionsCount) {
+		this.sectionsCount = sectionsCount;
+	}
+
 	public LocalDateTime getCreatedAt() {
 		return createdAt;
 	}
@@ -96,7 +119,7 @@ public class Template {
 	}
 
 	public Template(Long id, Long departmentId, String name, String description, String structure, String checklist,
-			Long createdBy, LocalDateTime createdAt) {
+			Long createdBy, TemplateType templateType, Integer sectionsCount, LocalDateTime createdAt) {
 		super();
 		this.id = id;
 		this.departmentId = departmentId;
@@ -105,17 +128,13 @@ public class Template {
 		this.structure = structure;
 		this.checklist = checklist;
 		this.createdBy = createdBy;
+		this.templateType = templateType;
+		this.sectionsCount = sectionsCount;
 		this.createdAt = createdAt;
 	}
 
 	public Template() {
 		super();
-		// TODO Auto-generated constructor stub
 	}
 
-    // getters & setters
-    
-    
-    
 }
-

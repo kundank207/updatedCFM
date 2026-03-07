@@ -37,14 +37,25 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { authFetch } from "@/utils/authFetch";
-import { Plus, BookOpen, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Plus, BookOpen, Pencil, Trash2, Check, ChevronsUpDown, Search } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 /* ================= TYPES ================= */
 
 interface Teacher {
   id: number;
   name: string;
+  departmentName?: string;
+  departmentCode?: string;
+}
+
+interface Department {
+  id: number;
+  name: string;
+  code: string;
 }
 
 interface Course {
@@ -60,6 +71,7 @@ interface CourseAssignment {
   courseTitle: string;
   teacherId: number;
   teacherName: string;
+  departmentId?: number;
   section: string;
   academicYear: string;
   isSubjectHead: boolean;
@@ -71,14 +83,17 @@ export default function HodAssignCourse() {
   const { toast } = useToast();
 
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [assignments, setAssignments] = useState<CourseAssignment[]>([]);
 
   const [teacherId, setTeacherId] = useState("");
+  const [departmentId, setDepartmentId] = useState("");
   const [courseId, setCourseId] = useState("");
   const [academicYear, setAcademicYear] = useState("");
   const [section, setSection] = useState("");
   const [isSubjectHead, setIsSubjectHead] = useState(false);
+  const [teacherSearchOpen, setTeacherSearchOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -89,20 +104,43 @@ export default function HodAssignCourse() {
   /* ================= LOAD DATA ================= */
 
   useEffect(() => {
-    loadTeachers();
+    loadDepartments();
     loadCourses();
     loadAssignments();
   }, []);
 
-  const loadTeachers = async () => {
+  useEffect(() => {
+    if (departmentId) {
+      loadTeachers(Number(departmentId));
+    } else {
+      setTeachers([]);
+      setTeacherId("");
+    }
+  }, [departmentId]);
+
+  const loadDepartments = async () => {
     try {
-      const res = await authFetch("/api/hod/faculty");
+      const res = await authFetch("/api/hod/departments");
+      if (!res.ok) throw new Error();
+      setDepartments(await res.json());
+    } catch {
+      toast({
+        title: "Error",
+        description: "Unable to load departments",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const loadTeachers = async (deptId: number) => {
+    try {
+      const res = await authFetch(`/api/hod/teachers-by-department?department_id=${deptId}`);
       if (!res.ok) throw new Error();
       setTeachers(await res.json());
     } catch {
       toast({
         title: "Error",
-        description: "Unable to load teachers",
+        description: "Unable to load teachers for this department",
         variant: "destructive",
       });
     }
@@ -153,6 +191,7 @@ export default function HodAssignCourse() {
     try {
       const payload = {
         teacherId: Number(teacherId),
+        departmentId: Number(departmentId),
         courseId: Number(courseId),
         academicYear,
         section,
@@ -238,6 +277,8 @@ export default function HodAssignCourse() {
 
   const openEditDialog = (assignment: CourseAssignment) => {
     setEditing(assignment);
+    const deptId = assignment.departmentId || "";
+    setDepartmentId(deptId ? String(deptId) : "");
     setTeacherId(String(assignment.teacherId));
     setCourseId(String(assignment.courseId));
     setAcademicYear(assignment.academicYear);
@@ -248,6 +289,7 @@ export default function HodAssignCourse() {
 
   const resetForm = () => {
     setTeacherId("");
+    setDepartmentId("");
     setCourseId("");
     setAcademicYear("");
     setSection("");
@@ -263,7 +305,11 @@ export default function HodAssignCourse() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">Assigned Courses</h1>
-        <Button onClick={() => setOpen(true)}>
+        <Button onClick={() => {
+          const year = new Date().getFullYear();
+          setAcademicYear(`${year}-${year + 1}`);
+          setOpen(true);
+        }}>
           <Plus className="mr-2 h-4 w-4" /> Assign Course
         </Button>
       </div>
@@ -343,21 +389,71 @@ export default function HodAssignCourse() {
           </DialogHeader>
 
           <div className="space-y-4">
-            {/* TEACHER */}
+            {/* DEPARTMENT */}
             <div className="space-y-2">
-              <Label>Teacher</Label>
-              <Select value={teacherId} onValueChange={setTeacherId}>
+              <Label>Department</Label>
+              <Select value={departmentId} onValueChange={setDepartmentId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select Teacher" />
+                  <SelectValue placeholder="Select Department" />
                 </SelectTrigger>
                 <SelectContent>
-                  {teachers.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.name}
+                  {departments.map((d) => (
+                    <SelectItem key={d.id} value={String(d.id)}>
+                      {d.name} ({d.code})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            {/* TEACHER (Searchable Combobox) */}
+            <div className="space-y-2">
+              <Label>Teacher</Label>
+              <Popover open={teacherSearchOpen} onOpenChange={setTeacherSearchOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={teacherSearchOpen}
+                    className="w-full justify-between"
+                    disabled={!departmentId}
+                  >
+                    {teacherId
+                      ? teachers.find((t) => String(t.id) === teacherId)?.name +
+                      (teachers.find((t) => String(t.id) === teacherId)?.departmentCode ? ` (${teachers.find((t) => String(t.id) === teacherId)?.departmentCode})` : "")
+                      : "Select Teacher..."}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[400px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search teacher..." />
+                    <CommandList>
+                      <CommandEmpty>No teacher found.</CommandEmpty>
+                      <CommandGroup>
+                        {teachers.map((t) => (
+                          <CommandItem
+                            key={t.id}
+                            value={t.name}
+                            onSelect={() => {
+                              setTeacherId(String(t.id));
+                              setTeacherSearchOpen(false);
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-4 w-4",
+                                teacherId === String(t.id) ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            {t.name} ({t.departmentCode})
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
 
             {/* COURSE */}
@@ -380,11 +476,25 @@ export default function HodAssignCourse() {
             {/* ACADEMIC YEAR */}
             <div className="space-y-2">
               <Label>Academic Year</Label>
-              <Input
-                placeholder="e.g. 2024-25"
-                value={academicYear}
-                onChange={(e) => setAcademicYear(e.target.value)}
-              />
+              <Select value={academicYear} onValueChange={setAcademicYear}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select Academic Year" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(() => {
+                    const currentYear = new Date().getFullYear();
+                    const years = [];
+                    for (let i = -1; i <= 3; i++) {
+                      const startYear = currentYear + i;
+                      const endYear = startYear + 1;
+                      years.push(`${startYear}-${endYear}`);
+                    }
+                    return years.map(year => (
+                      <SelectItem key={year} value={year}>{year}</SelectItem>
+                    ));
+                  })()}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* SECTION */}

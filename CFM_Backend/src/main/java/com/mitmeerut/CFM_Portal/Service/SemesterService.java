@@ -16,4 +16,6 @@ public interface SemesterService {
     void deleteSemester(Long id);
 
     List<Semester> getAllSemesters();
+
+    void generateSemesters(Long programId, Long branchId, int totalSemesters);
 }

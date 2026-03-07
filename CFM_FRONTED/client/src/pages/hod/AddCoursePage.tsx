@@ -8,6 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -58,6 +59,9 @@ interface Course {
   title: string;
   credits: number;
   contactHour: number;
+  hasTheory: boolean;
+  hasLab: boolean;
+  hasProject: boolean;
 }
 
 /* ================= COMPONENT ================= */
@@ -82,6 +86,9 @@ export default function HodCoursesPage() {
     title: "",
     credits: "",
     contactHour: "",
+    hasTheory: true,
+    hasLab: false,
+    hasProject: false,
   });
 
   /* ================= LOAD ================= */
@@ -186,6 +193,9 @@ export default function HodCoursesPage() {
       title: form.title,
       credits: Number(form.credits),
       contactHour: Number(form.contactHour),
+      hasTheory: form.hasTheory,
+      hasLab: form.hasLab,
+      hasProject: form.hasProject,
     };
 
     try {
@@ -229,6 +239,23 @@ export default function HodCoursesPage() {
     });
   };
 
+  const setEditingData = (c: Course) => {
+    setEditing(c);
+    setForm({
+      programId: "", // Not editable usually or needs fetching
+      branchId: "",
+      semesterId: "",
+      code: c.code,
+      title: c.title,
+      credits: String(c.credits),
+      contactHour: String(c.contactHour),
+      hasTheory: c.hasTheory,
+      hasLab: c.hasLab,
+      hasProject: c.hasProject,
+    });
+    setOpen(true);
+  };
+
   /* ================= DELETE ================= */
 
   const deleteCourse = async (id: number) => {
@@ -262,6 +289,7 @@ export default function HodCoursesPage() {
           <TableRow>
             <TableHead>Code</TableHead>
             <TableHead>Title</TableHead>
+            <TableHead>Components</TableHead>
             <TableHead>Credits</TableHead>
             <TableHead>Hours</TableHead>
             <TableHead>Actions</TableHead>
@@ -279,18 +307,22 @@ export default function HodCoursesPage() {
 
           {courses.map(c => (
             <TableRow key={c.id}>
-              <TableCell>{c.code}</TableCell>
+              <TableCell className="font-medium">{c.code}</TableCell>
               <TableCell>{c.title}</TableCell>
+              <TableCell>
+                <div className="flex gap-1">
+                  {c.hasTheory && <Badge variant="outline" className="bg-blue-50 text-blue-700">T</Badge>}
+                  {c.hasLab && <Badge variant="outline" className="bg-purple-50 text-purple-700">L</Badge>}
+                  {c.hasProject && <Badge variant="outline" className="bg-orange-50 text-orange-700">P</Badge>}
+                </div>
+              </TableCell>
               <TableCell>{c.credits}</TableCell>
               <TableCell>{c.contactHour}</TableCell>
               <TableCell className="flex gap-2">
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setEditing(c);
-                    setOpen(true);
-                  }}
+                  onClick={() => setEditingData(c)}
                 >
                   <Pencil className="h-4 w-4" />
                 </Button>
@@ -397,7 +429,43 @@ export default function HodCoursesPage() {
             }
           />
 
-          <DialogFooter>
+          <div className="mt-4 space-y-4">
+            <Label>Course Components</Label>
+            <div className="flex items-center gap-6 p-3 border rounded-lg bg-muted/20">
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="theory"
+                  checked={form.hasTheory}
+                  onChange={e => setForm(f => ({ ...f, hasTheory: e.target.checked }))}
+                  className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                />
+                <Label htmlFor="theory" className="cursor-pointer">Theory</Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="lab"
+                  checked={form.hasLab}
+                  onChange={e => setForm(f => ({ ...f, hasLab: e.target.checked }))}
+                  className="w-4 h-4 text-purple-600 border-gray-300 rounded focus:ring-purple-500"
+                />
+                <Label htmlFor="lab" className="cursor-pointer">Lab</Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="project"
+                  checked={form.hasProject}
+                  onChange={e => setForm(f => ({ ...f, hasProject: e.target.checked }))}
+                  className="w-4 h-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500"
+                />
+                <Label htmlFor="project" className="cursor-pointer">Project</Label>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="mt-6">
             <Button onClick={saveCourse}>
               {editing ? "Update" : "Save"}
             </Button>

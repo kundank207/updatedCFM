@@ -1,4 +1,4 @@
-[INFO] Scanning for projects...
+﻿[INFO] Scanning for projects...
 [INFO] 
 [INFO] ----------------------< com.mitmeerut:CFM_Portal >----------------------
 [INFO] Building CFM_Portal 0.0.1-SNAPSHOT
@@ -6,7 +6,7 @@
 [INFO] --------------------------------[ jar ]---------------------------------
 [INFO] 
 [INFO] --- clean:3.4.1:clean (default-clean) @ CFM_Portal ---
-[INFO] Deleting C:\Users\kunda\Downloads\CFM-Project\CFM-main\CFM_Backend\target
+[INFO] Deleting C:\Users\kunda\Downloads\updatedCFM\updatedCFM-main\CFM_Backend\target
 [INFO] 
 [INFO] --- resources:3.3.1:resources (default-resources) @ CFM_Portal ---
 [INFO] Copying 1 resource from src\main\resources to target\classes
@@ -14,17 +14,12 @@
 [INFO] 
 [INFO] --- compiler:3.14.1:compile (default-compile) @ CFM_Portal ---
 [INFO] Recompiling the module because of changed source code.
-[INFO] Compiling 143 source files with javac [debug parameters release 21] to target\classes
+[INFO] Compiling 158 source files with javac [debug parameters release 17] to target\classes
+[INFO] /C:/Users/kunda/Downloads/updatedCFM/updatedCFM-main/CFM_Backend/src/main/java/com/mitmeerut/CFM_Portal/security/jwt/JwtTokenProvider.java: C:\Users\kunda\Downloads\updatedCFM\updatedCFM-main\CFM_Backend\src\main\java\com\mitmeerut\CFM_Portal\security\jwt\JwtTokenProvider.java uses unchecked or unsafe operations.
+[INFO] /C:/Users/kunda/Downloads/updatedCFM/updatedCFM-main/CFM_Backend/src/main/java/com/mitmeerut/CFM_Portal/security/jwt/JwtTokenProvider.java: Recompile with -Xlint:unchecked for details.
 [INFO] ------------------------------------------------------------------------
-[INFO] BUILD FAILURE
+[INFO] BUILD SUCCESS
 [INFO] ------------------------------------------------------------------------
-[INFO] Total time:  1.388 s
-[INFO] Finished at: 2026-02-06T01:03:54+05:30
+[INFO] Total time:  7.292 s
+[INFO] Finished at: 2026-02-24T00:07:16+05:30
 [INFO] ------------------------------------------------------------------------
-[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.14.1:compile (default-compile) on project CFM_Portal: Fatal error compiling: error: release version 21 not supported -> [Help 1]
-[ERROR] 
-[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
-[ERROR] Re-run Maven using the -X switch to enable full debug logging.
-[ERROR] 
-[ERROR] For more information about the errors and possible solutions, please read the following articles:
-[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException

@@ -90,15 +90,15 @@ export default function SystemHealthDashboard() {
                     </CardContent>
                 </Card>
 
-                <Card className="bg-purple-50/50 dark:bg-purple-950/10 border-purple-100 dark:border-purple-900">
+                <Card className={health?.database === 'UP' ? "bg-purple-50/50 dark:bg-purple-950/10 border-purple-100 dark:border-purple-900" : "bg-red-50/50 dark:bg-red-950/10 border-red-100 dark:border-red-900"}>
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-medium text-purple-600 dark:text-purple-400 flex items-center gap-2">
+                        <CardTitle className={health?.database === 'UP' ? "text-sm font-medium text-purple-600 dark:text-purple-400 flex items-center gap-2" : "text-sm font-medium text-red-600 dark:text-red-400 flex items-center gap-2"}>
                             <Activity className="h-4 w-4" /> Performance
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold">Stable</div>
-                        <p className="text-xs text-muted-foreground mt-1">No major issues detected</p>
+                        <div className="text-2xl font-bold">{health?.database === 'UP' ? 'Optimized' : 'Degraded'}</div>
+                        <p className="text-xs text-muted-foreground mt-1">{health?.database === 'UP' ? 'System operating within normal parameters' : 'Connectivity issues detected'}</p>
                     </CardContent>
                 </Card>
             </div>
@@ -111,11 +111,32 @@ export default function SystemHealthDashboard() {
                     <CardContent className="h-[350px]">
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={growthData}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="name" />
-                                <YAxis />
-                                <Tooltip />
-                                <Bar dataKey="uploads" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                                <defs>
+                                    <linearGradient id="growthBarGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.8} />
+                                        <stop offset="100%" stopColor="#2563eb" stopOpacity={1} />
+                                    </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.1} />
+                                <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} dy={10} />
+                                <YAxis fontSize={12} tickLine={false} axisLine={false} dx={-10} />
+                                <Tooltip
+                                    cursor={{ fill: 'rgba(59, 130, 246, 0.05)', radius: 8 }}
+                                    contentStyle={{
+                                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                                        backdropFilter: 'blur(8px)',
+                                        borderRadius: '12px',
+                                        border: '1px solid rgba(255,255,255,0.2)',
+                                        boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                                    }}
+                                />
+                                <Bar
+                                    dataKey="uploads"
+                                    fill="url(#growthBarGradient)"
+                                    radius={[6, 6, 0, 0]}
+                                    barSize={40}
+                                    animationDuration={1500}
+                                />
                             </BarChart>
                         </ResponsiveContainer>
                     </CardContent>
@@ -132,17 +153,37 @@ export default function SystemHealthDashboard() {
                                     data={details?.fileTypeDistribution || []}
                                     cx="50%"
                                     cy="50%"
-                                    outerRadius={100}
-                                    fill="#8884d8"
+                                    innerRadius={80}
+                                    outerRadius={105}
                                     dataKey="value"
-                                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                    nameKey="name"
+                                    paddingAngle={8}
+                                    stroke="none"
+                                    animationDuration={1500}
                                 >
                                     {(details?.fileTypeDistribution || []).map((_: any, index: number) => (
-                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                        <Cell
+                                            key={`cell-${index}`}
+                                            fill={COLORS[index % COLORS.length]}
+                                            className="hover:opacity-80 transition-opacity cursor-pointer"
+                                        />
                                     ))}
                                 </Pie>
-                                <Tooltip />
-                                <Legend />
+                                <Tooltip
+                                    contentStyle={{
+                                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                                        backdropFilter: 'blur(8px)',
+                                        borderRadius: '12px',
+                                        border: '1px solid rgba(255,255,255,0.2)',
+                                        boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                                    }}
+                                />
+                                <Legend
+                                    verticalAlign="bottom"
+                                    height={36}
+                                    iconType="circle"
+                                    formatter={(value) => <span className="text-xs font-medium text-slate-600 uppercase tracking-tighter">{value}</span>}
+                                />
                             </PieChart>
                         </ResponsiveContainer>
                     </CardContent>

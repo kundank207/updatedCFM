@@ -38,10 +38,40 @@ public class CustomUserDetails implements UserDetails {
         return user.getTeacher().getDepartment().getId();
     }
 
+    public String getProfileImageUrl() {
+        if (user.getTeacher() != null && user.getTeacher().getProfileImageUrl() != null) {
+            return user.getTeacher().getProfileImageUrl();
+        }
+        return user.getProfileImageUrl();
+    }
+
+    public String getFullName() {
+        if (user.getTeacher() != null && user.getTeacher().getName() != null) {
+            return user.getTeacher().getName();
+        }
+        return user.getUsername();
+    }
+
+    public String getFirstName() {
+        String fullName = getFullName();
+        if (fullName == null || fullName.isEmpty())
+            return "";
+        return fullName.split("\\s+")[0];
+    }
+
+    public String getLastName() {
+        String fullName = getFullName();
+        if (fullName == null || fullName.isEmpty())
+            return "";
+        String[] parts = fullName.split("\\s+");
+        return parts.length > 1 ? parts[parts.length - 1] : "";
+    }
+
     @Override
     public List<SimpleGrantedAuthority> getAuthorities() {
-        return List.of(
-                new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+        return user.getEffectiveRoles().stream()
+                .map(roleName -> new SimpleGrantedAuthority("ROLE_" + roleName))
+                .collect(java.util.stream.Collectors.toList());
     }
 
     @Override

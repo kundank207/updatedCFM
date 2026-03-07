@@ -38,3 +38,9 @@ export const deleteSemester = (id: number) =>
   authFetch(`${API}/${id}`, {
     method: "DELETE",
   });
+
+export const generateBulkSemesters = (data: any) =>
+  authFetch(`${API}/generate-bulk`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });

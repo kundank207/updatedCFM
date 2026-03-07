@@ -1,5 +1,6 @@
 package com.mitmeerut.CFM_Portal.Controller;
 
+import com.mitmeerut.CFM_Portal.Model.ApprovalStatus;
 import com.mitmeerut.CFM_Portal.Model.User;
 import com.mitmeerut.CFM_Portal.Service.EmailService;
 import com.mitmeerut.CFM_Portal.Service.UserService;
@@ -153,10 +154,7 @@ public class AdminController {
                         storageUsedBytes = 0L;
 
                 // Active users (seen in last 15 minutes)
-                long onlineUsers = userRepository.findAll().stream()
-                                .filter(u -> u.getLastLogin() != null
-                                                && u.getLastLogin().isAfter(LocalDateTime.now().minusMinutes(15)))
-                                .count();
+                long onlineUsers = userRepository.countByLastLoginAfter(LocalDateTime.now().minusMinutes(15));
 
                 double storageUsedMB = storageUsedBytes / (1024.0 * 1024.0);
 
@@ -173,18 +171,27 @@ public class AdminController {
 
         @GetMapping("/dashboard/growth")
         public ResponseEntity<List<Map<String, Object>>> getSystemGrowth() {
-                // Get ALL users to show true system growth
+                // Get last 6 months dynamically
+                YearMonth currentMonth = YearMonth.now();
+                Map<YearMonth, Long> growthMap = new TreeMap<>();
+
+                // Pre-fill last 6 months with 0
+                for (int i = 5; i >= 0; i--) {
+                        growthMap.put(currentMonth.minusMonths(i), 0L);
+                }
+
+                // Get counts from DB (Users created per month)
                 List<User> users = userRepository.findAll();
+                for (User u : users) {
+                        if (u.getCreatedAt() != null) {
+                                YearMonth ym = YearMonth.from(u.getCreatedAt());
+                                if (growthMap.containsKey(ym)) {
+                                        growthMap.put(ym, growthMap.get(ym) + 1);
+                                }
+                        }
+                }
 
-                // Group by YearMonth for chronological sorting
-                Map<YearMonth, Long> grouped = users.stream()
-                                .filter(u -> u.getCreatedAt() != null)
-                                .collect(Collectors.groupingBy(
-                                                u -> YearMonth.from(u.getCreatedAt()),
-                                                TreeMap::new,
-                                                Collectors.counting()));
-
-                List<Map<String, Object>> growth = grouped.entrySet().stream()
+                List<Map<String, Object>> growth = growthMap.entrySet().stream()
                                 .map(e -> {
                                         Map<String, Object> m = new HashMap<>();
                                         m.put("name", e.getKey().format(DateTimeFormatter.ofPattern("MMM yyyy")));
@@ -226,12 +233,11 @@ public class AdminController {
         public ResponseEntity<List<Map<String, Object>>> getContentDistribution() {
                 List<Map<String, Object>> distribution = new java.util.ArrayList<>();
 
-                // Actual counts based on CourseFile Status
-                long approved = courseFileRepository.findByStatus("APPROVED").size();
-                long submitted = courseFileRepository.findByStatus("SUBMITTED").size();
-                long returned = courseFileRepository
-                                .findByStatusIn(Arrays.asList("RETURNED_BY_SUBJECT_HEAD", "RETURNED_BY_HOD")).size();
-                long drafts = courseFileRepository.findByStatus("DRAFT").size();
+                // Actual counts based on CourseFile Status - HIGH PERFORMANCE COUNT
+                long approved = courseFileRepository.countByStatus(ApprovalStatus.APPROVED);
+                long submitted = courseFileRepository.countByStatus(ApprovalStatus.SUBMITTED);
+                long returned = courseFileRepository.countByStatus(ApprovalStatus.REJECTED);
+                long drafts = courseFileRepository.countByStatus(ApprovalStatus.DRAFT);
 
                 Map<String, Object> m1 = new HashMap<>();
                 m1.put("name", "Approved Files");

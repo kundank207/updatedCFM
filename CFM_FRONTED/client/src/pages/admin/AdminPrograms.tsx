@@ -26,7 +26,7 @@ import {
   getBranches, getAllBranches, createBranch, deleteBranch
 } from "@/api/branchApi";
 import {
-  getAllSemesters, createSemester, deleteSemester
+  getAllSemesters, createSemester, deleteSemester, generateBulkSemesters
 } from "@/api/semesterApi";
 
 export default function AdminProgramsPage() {
@@ -55,6 +55,10 @@ export default function AdminProgramsPage() {
   const [openBranch, setOpenBranch] = useState(false);
   const [openSemester, setOpenSemester] = useState(false);
   const [editProgram, setEditProgram] = useState(false);
+  const [openBulk, setOpenBulk] = useState(false);
+  const [bulkForm, setBulkForm] = useState<any>({
+    programId: "", branchId: "", total: ""
+  });
 
   const toArray = (res: any) => Array.isArray(res) ? res : res?.data || [];
 
@@ -177,6 +181,26 @@ export default function AdminProgramsPage() {
       setOpenSemester(false);
       setSemesterForm({ semester_number: "", label: "", program_id: "", branch_id: "" });
       setSemesterBranches([]);
+      setAllSemesters(toArray(await getAllSemesters()));
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    }
+  };
+
+  const handleBulkGenerate = async () => {
+    try {
+      if (!bulkForm.programId || !bulkForm.branchId || !bulkForm.total) {
+        toast({ title: "Error", description: "All fields are required", variant: "destructive" });
+        return;
+      }
+      const res = await generateBulkSemesters(bulkForm);
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Failed to generate");
+      }
+      toast({ title: "Semesters Generated" });
+      setOpenBulk(false);
+      setBulkForm({ programId: "", branchId: "", total: "" });
       setAllSemesters(toArray(await getAllSemesters()));
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive" });
@@ -378,6 +402,65 @@ export default function AdminProgramsPage() {
               <DialogTrigger asChild>
                 <Button><Plus className="mr-2 h-4 w-4" /> Add Semester</Button>
               </DialogTrigger>
+
+              <DialogTrigger asChild>
+                <Button variant="outline" className="ml-2" onClick={() => setOpenBulk(true)}>
+                  <Calendar className="mr-2 h-4 w-4" /> Bulk Generate
+                </Button>
+              </DialogTrigger>
+
+              <Dialog open={openBulk} onOpenChange={setOpenBulk}>
+                <DialogContent>
+                  <DialogHeader><DialogTitle>Bulk Generate Semesters</DialogTitle></DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <Label>Program</Label>
+                      <Select
+                        value={bulkForm.programId}
+                        onValueChange={(v) => {
+                          setBulkForm({ ...bulkForm, programId: v, branchId: "" });
+                          loadSemesterBranches(Number(v));
+                        }}
+                      >
+                        <SelectTrigger><SelectValue placeholder="Select Program" /></SelectTrigger>
+                        <SelectContent>
+                          {programs.map(p => (
+                            <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label>Branch</Label>
+                      <Select
+                        value={bulkForm.branchId}
+                        onValueChange={(v) => setBulkForm({ ...bulkForm, branchId: v })}
+                      >
+                        <SelectTrigger><SelectValue placeholder="Select Branch" /></SelectTrigger>
+                        <SelectContent>
+                          {semesterBranches.map(b => (
+                            <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label>Total Semesters (e.g. 8)</Label>
+                      <Input
+                        type="number"
+                        placeholder="Enter number (e.g. 8)"
+                        value={bulkForm.total}
+                        onChange={e => setBulkForm({ ...bulkForm, total: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button onClick={handleBulkGenerate}>Generate</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
 
               <DialogContent>
                 <DialogHeader><DialogTitle>Add Semester</DialogTitle></DialogHeader>

@@ -57,3 +57,17 @@ export const authFetch = async (
 
   return response;
 };
+
+/**
+ * Safely parses JSON from a Response, handling empty bodies or 204 No Content.
+ */
+export const safeJson = async (res: Response) => {
+  if (res.status === 204) return null;
+  try {
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  } catch (e) {
+    console.warn("[safeJson] Failed to parse response text as JSON:", e);
+    return null;
+  }
+};

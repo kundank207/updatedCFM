@@ -21,10 +21,12 @@ import {
     FileText,
     Users,
     RefreshCw,
+    Archive,
 } from "lucide-react";
 
 interface CourseFile {
     id: number;
+    courseFileId?: number;
     courseCode: string;
     courseTitle: string;
     teacherName: string;
@@ -63,6 +65,30 @@ export default function SubjectHeadSubjectsPage() {
         }
     };
 
+    const handleDownloadArchive = async (course: CourseFile) => {
+        if (!course.courseFileId) return;
+        try {
+            toast({ title: "Generating Archive...", description: "Please wait..." });
+            const res = await authFetch(`/api/archive/download/${course.courseFileId}`);
+            if (res.ok) {
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `Archive_${course.courseCode}_${new Date().getTime()}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                a.remove();
+                toast({ title: "Archive Generated", description: "Course Portfolio ZIP is ready." });
+            } else {
+                toast({ title: "Access Restricted", description: "You don't have permission to download this file.", variant: "destructive" });
+            }
+        } catch (err) {
+            toast({ title: "Download Failed", variant: "destructive" });
+        }
+    };
+
     const filteredCourses = courses.filter(
         (course) =>
             course.courseCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -78,6 +104,7 @@ export default function SubjectHeadSubjectsPage() {
             RETURNED_BY_SUBJECT_HEAD: { variant: "destructive", className: "bg-orange-100 text-orange-700" },
             RETURNED_BY_HOD: { variant: "destructive", className: "bg-red-100 text-red-700" },
             APPROVED: { variant: "default", className: "bg-green-100 text-green-700" },
+            NOT_CREATED: { variant: "outline", className: "bg-slate-50 text-slate-500 border-slate-200" },
         };
         const config = statusConfig[status] || { variant: "outline" as const, className: "" };
         return <Badge variant={config.variant} className={config.className}>{(status || "").replace(/_/g, " ")}</Badge>;
@@ -216,14 +243,32 @@ export default function SubjectHeadSubjectsPage() {
                                         <TableCell>{course.academicYear}</TableCell>
                                         <TableCell>{getStatusBadge(course.status)}</TableCell>
                                         <TableCell className="text-right">
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => navigate(`/subject-head/review/${course.id}`)}
-                                            >
-                                                <Eye className="h-4 w-4 mr-1" />
-                                                View
-                                            </Button>
+                                            <div className="flex gap-2 justify-end">
+                                                {course.courseFileId ? (
+                                                    <>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            onClick={() => handleDownloadArchive(course)}
+                                                            className="text-slate-600 hover:text-blue-600 hover:bg-blue-50"
+                                                            title="Download Archive"
+                                                        >
+                                                            <Archive className="h-4 w-4" />
+                                                        </Button>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="hover:bg-blue-50 hover:text-blue-700"
+                                                            onClick={() => navigate(`/subject-head/review/${course.courseFileId}`)}
+                                                        >
+                                                            <Eye className="h-4 w-4 mr-1" />
+                                                            Review
+                                                        </Button>
+                                                    </>
+                                                ) : (
+                                                    <Badge variant="outline" className="text-slate-400 border-slate-200">AWAITING SETUP</Badge>
+                                                )}
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))}

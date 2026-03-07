@@ -10,7 +10,8 @@ import {
     CheckCircle,
     Calendar,
     History,
-    Layout
+    Layout,
+    Award
 } from "lucide-react";
 import { getTeacherActivity } from "@/api/hodApi";
 import { useToast } from "@/hooks/use-toast";

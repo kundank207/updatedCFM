@@ -31,14 +31,14 @@ export const getCourseCoverage = async () => {
 };
 
 export const getCalendarEvents = async (month?: string) => {
-  const url = month ? `/api/hod/calendar/events?month=${month}` : "/api/hod/calendar/events";
+  const url = month ? `/api/calendar/events?month=${month}` : "/api/calendar/events";
   const res = await authFetch(url);
   if (!res.ok) throw new Error("Failed to fetch calendar events");
   return res.json();
 };
 
 export const createCalendarEvent = async (event: any) => {
-  const res = await authFetch("/api/hod/calendar/events", {
+  const res = await authFetch("/api/calendar/events", {
     method: "POST",
     body: JSON.stringify(event),
   });
@@ -47,7 +47,7 @@ export const createCalendarEvent = async (event: any) => {
 };
 
 export const updateCalendarEvent = async (id: number, event: any) => {
-  const res = await authFetch(`/api/hod/calendar/events/${id}`, {
+  const res = await authFetch(`/api/calendar/events/${id}`, {
     method: "PUT",
     body: JSON.stringify(event),
   });
@@ -56,7 +56,7 @@ export const updateCalendarEvent = async (id: number, event: any) => {
 };
 
 export const deleteCalendarEvent = async (id: number) => {
-  const res = await authFetch(`/api/hod/calendar/events/${id}`, {
+  const res = await authFetch(`/api/calendar/events/${id}`, {
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Failed to delete event");

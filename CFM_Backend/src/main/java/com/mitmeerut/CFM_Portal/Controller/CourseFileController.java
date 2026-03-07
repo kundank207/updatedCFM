@@ -41,8 +41,28 @@ public class CourseFileController {
             item.put("id", cf.getId());
             item.put("academicYear", cf.getAcademicYear());
             item.put("section", cf.getSection());
-            item.put("status", cf.getStatus());
+
+            // Map status for frontend UI
+            String statusStr = cf.getStatus().name();
+            if (cf.getStatus() == com.mitmeerut.CFM_Portal.Model.ApprovalStatus.SUBMITTED)
+                statusStr = "SUBMITTED";
+            else if (cf.getStatus() == com.mitmeerut.CFM_Portal.Model.ApprovalStatus.REJECTED)
+                statusStr = "REJECTED";
+            else if (cf.getStatus() == com.mitmeerut.CFM_Portal.Model.ApprovalStatus.APPROVED)
+                statusStr = "APPROVED";
+            else if (cf.getStatus() == com.mitmeerut.CFM_Portal.Model.ApprovalStatus.FINAL_APPROVED)
+                statusStr = "FINAL_APPROVED";
+
+            item.put("status", statusStr);
             item.put("createdAt", cf.getCreatedAt());
+            item.put("rejectedAt", cf.getRejectedAt());
+            item.put("systemComment", cf.getSystemComment());
+            item.put("revisionNumber", cf.getRevisionNumber());
+
+            // Add version count for comparison logic
+            long vCount = courseFileService.getVersionCount(cf.getCourse().getId(), cf.getAcademicYear(),
+                    cf.getSection());
+            item.put("versionCount", vCount);
 
             // Include course info
             if (cf.getCourse() != null) {
@@ -63,10 +83,15 @@ public class CourseFileController {
     public ResponseEntity<Map<String, String>> deleteCourseFile(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal CustomUserDetails user) {
-        // In a real app, you should check if the user owns this course file or is admin
-        courseFileService.deleteCourseFile(id);
-        Map<String, String> response = new HashMap<>();
-        response.put("message", "Course file deleted successfully");
-        return ResponseEntity.ok(response);
+        try {
+            courseFileService.deleteCourseFile(id);
+            Map<String, String> response = new HashMap<>();
+            response.put("message", "Course file deleted successfully");
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            Map<String, String> response = new HashMap<>();
+            response.put("error", e.getMessage());
+            return ResponseEntity.badRequest().body(response);
+        }
     }
 }

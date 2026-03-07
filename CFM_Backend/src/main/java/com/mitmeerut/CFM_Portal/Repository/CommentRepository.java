@@ -14,4 +14,6 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     List<Comment> findByAuthor_Id(Long authorId);
 
     List<Comment> findByDocument_Id(Long documentId);
+
+    boolean existsByDocument_Id(Long documentId);
 }

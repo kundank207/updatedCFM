@@ -14,7 +14,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByUsername(String username);
 
-    User findByEmail(String email);
+    Optional<User> findByEmail(String email);
+
+    Optional<User> findByUsername(String username);
+
+    Optional<User> findByTeacherId(Long teacherId);
 
     List<User> findByRoleAndIsActive(userRole role, Boolean isActive);
 
@@ -31,5 +35,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByTeacher_Id(Long teacherId);
 
     List<User> findByTeacher_DepartmentId(Long departmentId);
+
+    long countByLastLoginAfter(java.time.LocalDateTime time);
 
 }

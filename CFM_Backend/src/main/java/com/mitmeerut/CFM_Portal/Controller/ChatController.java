@@ -9,6 +9,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 @RestController
 @RequestMapping("/api/chat")
@@ -22,28 +24,78 @@ public class ChatController {
         this.chatService = chatService;
     }
 
-    @PostMapping("/send")
-    public ResponseEntity<ChatMessage> sendMessage(@RequestBody ChatMessage message,
+    @PostMapping("/{chatId}/send")
+    public ResponseEntity<Map<String, Object>> sendMessage(
+            @PathVariable("chatId") String chatId,
+            @RequestBody ChatMessage message,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        // Set sender ID from authenticated user
-        message.setSenderId(userDetails.getUser().getId());
+
+        message.setSenderId(userDetails.getUserId());
+        message.setSenderName(userDetails.getFullName());
+        message.setSenderRole(userDetails.getRole().name());
+        message.setSenderProfileImageUrl(userDetails.getProfileImageUrl());
+
+        if ("department".equalsIgnoreCase(chatId)) {
+            message.setDepartmentId(userDetails.getDepartmentId());
+            message.setIsAdminHelp(false);
+        } else {
+            try {
+                Long receiverId = Long.parseLong(chatId);
+                message.setReceiverId(receiverId);
+                message.setIsAdminHelp(true); // Assuming numeric ID means Admin Help or Private
+            } catch (NumberFormatException e) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Invalid chatId"));
+            }
+        }
+
         ChatMessage saved = chatService.sendMessage(message);
-        return ResponseEntity.ok(saved);
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", saved);
+        return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/history/{otherUserId}")
-    public ResponseEntity<List<ChatMessage>> getHistory(@PathVariable("otherUserId") Long otherUserId,
+    @GetMapping("/{chatId}/messages")
+    public ResponseEntity<Map<String, Object>> getMessages(
+            @PathVariable("chatId") String chatId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        Long currentUserId = userDetails.getUser().getId();
-        List<ChatMessage> history = chatService.getChatHistory(currentUserId, otherUserId);
-        return ResponseEntity.ok(history);
+
+        List<ChatMessage> messages;
+        if ("department".equalsIgnoreCase(chatId)) {
+            messages = chatService.getDepartmentMessages(userDetails.getDepartmentId(), userDetails.getUserId());
+        } else {
+            try {
+                Long userId = Long.parseLong(chatId);
+                messages = chatService.getAdminHelpHistory(userId, userDetails.getUserId());
+            } catch (NumberFormatException e) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Invalid chatId"));
+            }
+        }
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("messages", messages);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{messageId}")
+    public ResponseEntity<Map<String, Object>> deleteMessage(
+            @PathVariable("messageId") Long messageId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+
+        chatService.deleteMessageForMe(messageId, userDetails.getUserId());
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/seen/{senderId}")
-    public ResponseEntity<Void> markAsSeen(@PathVariable("senderId") Long senderId,
+    public ResponseEntity<Map<String, Object>> markAsSeen(
+            @PathVariable("senderId") Long senderId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        Long currentUserId = userDetails.getUser().getId();
-        chatService.markAsSeen(currentUserId, senderId);
-        return ResponseEntity.ok().build();
+
+        chatService.markAsSeen(userDetails.getUserId(), senderId);
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        return ResponseEntity.ok(response);
     }
 }

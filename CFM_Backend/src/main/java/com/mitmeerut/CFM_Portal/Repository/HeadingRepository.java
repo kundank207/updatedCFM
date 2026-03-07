@@ -10,7 +10,11 @@ public interface HeadingRepository extends JpaRepository<Heading, Long> {
 
     List<Heading> findByCourseFileIdAndParentHeadingIsNull(Long courseFileId);
 
+    List<Heading> findByCourseFileIdAndParentHeadingIsNullOrderByOrderIndexAsc(Long courseFileId);
+
     List<Heading> findByParentHeadingId(Long parentId);
+
+    List<Heading> findByParentHeadingIdOrderByOrderIndexAsc(Long parentId);
 
     List<Heading> findByCourseFileId(Long courseFileId);
 }

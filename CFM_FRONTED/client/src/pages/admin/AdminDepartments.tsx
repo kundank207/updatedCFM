@@ -2,16 +2,30 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
-import { Search, Edit2, Trash2, Plus } from "lucide-react";
+import { Edit2, Trash2, Plus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 import {
@@ -23,23 +37,19 @@ import {
 } from "@/api/departments";
 
 import { getInstitutes } from "@/api/instituteApi";
-import { getHodList } from "@/api/hodApi";
 
 type DeptForm = {
   id: number | null;
   name: string;
   code: string;
   instituteId: string;
-  hodId: string;
 };
 
 export default function AdminDepartmentsPage() {
-
   const { toast } = useToast();
 
   const [departments, setDepartments] = useState<any[]>([]);
   const [institutes, setInstitutes] = useState<any[]>([]);
-  const [hods, setHods] = useState<any[]>([]);
 
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
@@ -54,39 +64,27 @@ export default function AdminDepartmentsPage() {
     name: "",
     code: "",
     instituteId: "",
-    hodId: "",
   };
 
   const [form, setForm] = useState<DeptForm>(emptyForm);
 
   /* ================= LOAD ================= */
 
-const loadAll = async () => {
-  try {
-    const d = await getDepartments();
-    console.log("Departments OK", d);
-    setDepartments(d);
-  } catch (e) {
-    console.error("Departments failed", e);
-  }
+  const loadAll = async () => {
+    try {
+      const d = await getDepartments();
+      setDepartments(d);
+    } catch (e) {
+      console.error("Departments failed", e);
+    }
 
-  try {
-    const i = await getInstitutes();
-    console.log("Institutes OK", i);
-    setInstitutes(i);
-  } catch (e) {
-    console.error("Institutes failed", e);
-  }
-
-  try {
-    const h = await getHodList();
-    console.log("HODs OK", h);
-    setHods(h);
-  } catch (e) {
-    console.error("HODs failed", e);
-  }
-};
-
+    try {
+      const i = await getInstitutes();
+      setInstitutes(i);
+    } catch (e) {
+      console.error("Institutes failed", e);
+    }
+  };
 
   useEffect(() => {
     loadAll();
@@ -98,7 +96,7 @@ const loadAll = async () => {
     if (!form.name || !form.code || !form.instituteId) {
       toast({
         title: "Validation",
-        description: "Name, code & institute required",
+        description: "Name, Code & Institute required",
         variant: "destructive",
       });
       return;
@@ -108,13 +106,14 @@ const loadAll = async () => {
       name: form.name,
       code: form.code,
       instituteId: Number(form.instituteId),
-      hodId: form.hodId ? Number(form.hodId) : null,
     };
 
     try {
-      isEdit
-        ? await updateDepartment(form.id!, payload)
-        : await createDepartment(payload);
+      if (isEdit) {
+        await updateDepartment(form.id!, payload);
+      } else {
+        await createDepartment(payload);
+      }
 
       toast({ title: isEdit ? "Updated" : "Created" });
 
@@ -122,7 +121,6 @@ const loadAll = async () => {
       setIsEdit(false);
       setForm(emptyForm);
       loadAll();
-
     } catch {
       toast({
         title: "Error",
@@ -166,7 +164,7 @@ const loadAll = async () => {
 
   /* ================= FILTER ================= */
 
-  const filtered = departments.filter(d =>
+  const filtered = departments.filter((d) =>
     `${d.name} ${d.code}`.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -174,33 +172,40 @@ const loadAll = async () => {
 
   return (
     <div className="space-y-6">
-
-      <div className="flex justify-between">
+      <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">Departments</h1>
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button onClick={() => {
-              setIsEdit(false);
-              setForm(emptyForm);
-            }}>
+            <Button
+              onClick={() => {
+                setIsEdit(false);
+                setForm(emptyForm);
+              }}
+            >
               <Plus className="mr-2 h-4 w-4" /> Add Department
             </Button>
           </DialogTrigger>
 
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{isEdit ? "Edit" : "Create"} Department</DialogTitle>
+              <DialogTitle>
+                {isEdit ? "Edit" : "Create"} Department
+              </DialogTitle>
             </DialogHeader>
 
             <Label>Institute</Label>
             <Select
               value={form.instituteId}
-              onValueChange={v => setForm({ ...form, instituteId: v })}
+              onValueChange={(v) =>
+                setForm({ ...form, instituteId: v })
+              }
             >
-              <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue placeholder="Select Institute" />
+              </SelectTrigger>
               <SelectContent>
-                {institutes.map(i => (
+                {institutes.map((i) => (
                   <SelectItem key={i.id} value={String(i.id)}>
                     {i.name}
                   </SelectItem>
@@ -209,27 +214,20 @@ const loadAll = async () => {
             </Select>
 
             <Label>Name</Label>
-            <Input value={form.name}
-              onChange={e => setForm({ ...form, name: e.target.value })} />
+            <Input
+              value={form.name}
+              onChange={(e) =>
+                setForm({ ...form, name: e.target.value })
+              }
+            />
 
             <Label>Code</Label>
-            <Input value={form.code}
-              onChange={e => setForm({ ...form, code: e.target.value })} />
-
-            <Label>HOD (Optional)</Label>
-            <Select
-              value={form.hodId}
-              onValueChange={v => setForm({ ...form, hodId: v })}
-            >
-              <SelectTrigger><SelectValue placeholder="Select HOD" /></SelectTrigger>
-              <SelectContent>
-                {hods.map(h => (
-                  <SelectItem key={h.id} value={String(h.id)}>
-                    {h.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Input
+              value={form.code}
+              onChange={(e) =>
+                setForm({ ...form, code: e.target.value })
+              }
+            />
 
             <DialogFooter>
               <Button onClick={handleSave}>Save</Button>
@@ -239,9 +237,9 @@ const loadAll = async () => {
       </div>
 
       <Input
-        placeholder="Search..."
+        placeholder="Search department..."
         value={search}
-        onChange={e => setSearch(e.target.value)}
+        onChange={(e) => setSearch(e.target.value)}
       />
 
       <Table>
@@ -250,37 +248,40 @@ const loadAll = async () => {
             <TableHead>Code</TableHead>
             <TableHead>Name</TableHead>
             <TableHead>Institute</TableHead>
-            <TableHead>HOD</TableHead>
             <TableHead />
           </TableRow>
         </TableHeader>
 
         <TableBody>
-          {filtered.map(d => (
+          {filtered.map((d) => (
             <TableRow key={d.id}>
               <TableCell>{d.code}</TableCell>
               <TableCell>{d.name}</TableCell>
               <TableCell>{d.institute?.name}</TableCell>
-              <TableCell>{d.hod?.name || "—"}</TableCell>
-              <TableCell className="flex gap-2 justify-end">
-                <Button size="icon" variant="ghost"
+              <TableCell className="flex justify-end gap-2">
+                <Button
+                  size="icon"
+                  variant="ghost"
                   onClick={() => {
                     setForm({
                       id: d.id,
                       name: d.name,
                       code: d.code,
                       instituteId: String(d.institute?.id),
-                      hodId: d.hod ? String(d.hod.id) : "",
                     });
                     setIsEdit(true);
                     setOpen(true);
-                  }}>
+                  }}
+                >
                   <Edit2 size={16} />
                 </Button>
 
-                <Button size="icon" variant="ghost"
+                <Button
+                  size="icon"
+                  variant="ghost"
                   className="text-red-600"
-                  onClick={() => handleDelete(d.id)}>
+                  onClick={() => handleDelete(d.id)}
+                >
                   <Trash2 size={16} />
                 </Button>
               </TableCell>
@@ -294,18 +295,25 @@ const loadAll = async () => {
           <DialogHeader>
             <DialogTitle>Confirm Delete</DialogTitle>
           </DialogHeader>
+
           <p>{deleteMsg}</p>
+
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmOpen(false)}
+            >
               Cancel
             </Button>
-            <Button variant="destructive" onClick={confirmDelete}>
+            <Button
+              variant="destructive"
+              onClick={confirmDelete}
+            >
               Delete
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
     </div>
   );
 }

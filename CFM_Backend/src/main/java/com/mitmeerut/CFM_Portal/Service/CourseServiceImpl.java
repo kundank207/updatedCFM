@@ -45,6 +45,16 @@ public class CourseServiceImpl implements CourseService {
         if (program.getDepartment() == null || !program.getDepartment().getId().equals(hodDeptId)) {
             throw new RuntimeException("You cannot add course for another department!");
         }
+
+        if (courseRepo.existsByCode(course.getCode())) {
+            throw new RuntimeException("Course with code '" + course.getCode() + "' already exists");
+        }
+
+        if (course.getSemesterId() != null
+                && courseRepo.existsByTitleAndSemesterId(course.getTitle(), course.getSemesterId())) {
+            throw new RuntimeException("Course '" + course.getTitle() + "' already exists in this Semester");
+        }
+
         return courseRepo.save(course);
     }
 
@@ -61,6 +71,9 @@ public class CourseServiceImpl implements CourseService {
         existing.setTitle(updated.getTitle());
         existing.setCredits(updated.getCredits());
         existing.setContactHour(updated.getContactHour());
+        existing.setHasTheory(updated.getHasTheory());
+        existing.setHasLab(updated.getHasLab());
+        existing.setHasProject(updated.getHasProject());
         return courseRepo.save(existing);
     }
 

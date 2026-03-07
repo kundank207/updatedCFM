@@ -136,16 +136,22 @@ export default function LoginPage() {
     <div className="min-h-screen flex bg-muted/30">
 
       {/* LEFT PANEL */}
-      <div className="hidden lg:flex w-1/2 bg-indigo-900 text-white p-12 flex-col justify-between">
-        <div>
-          <h1 className="text-4xl font-bold">CourseFlow</h1>
-          <p className="mt-4 text-indigo-200 max-w-sm">
-            Secure course & faculty management platform
-          </p>
+             <div className="hidden lg:flex w-1/2 bg-indigo-900 text-white p-12 flex-col justify-between relative overflow-hidden">
+        <div className="absolute inset-0 opacity-20 bg-[url('https://images.unsplash.com/photo-1557683316-973673baf926?auto=format&fit=crop&q=80')] bg-cover bg-center mix-blend-overlay" />
+        <div className="relative z-10">
+          <div className="flex items-center gap-2 mb-8">
+            <div className="h-8 w-8 bg-white/10 rounded-lg flex items-center justify-center backdrop-blur-sm">
+              <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" /><rect width="16" height="20" x="4" y="2" rx="2" /><path d="M16 2v20" /></svg>
+            </div>
+            <span className="font-bold text-xl tracking-tight">CourseFlow</span>
+          </div>
+          <h1 className="text-4xl font-bold leading-tight max-w-md">Manage your course materials with confidence.</h1>
+          <p className="mt-4 text-indigo-200 text-lg max-w-sm">Secure, organized, and accessible file management for modern education.</p>
         </div>
-        <p className="text-indigo-300 text-sm">© 2026 CourseFlow</p>
+        <div className="relative z-10 text-sm text-indigo-300">
+          © 2026 CourseFlow Inc. All rights reserved.
+        </div>
       </div>
-
       {/* RIGHT PANEL */}
       <div className="flex-1 flex items-center justify-center p-6">
         <Card className="w-full max-w-md">

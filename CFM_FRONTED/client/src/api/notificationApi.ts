@@ -1,4 +1,4 @@
-import { authFetch } from "@/utils/authFetch";
+import { authFetch, safeJson } from "@/utils/authFetch";
 
 export interface NotificationItem {
     id: number;
@@ -26,7 +26,7 @@ export const notificationApi = {
             method: "POST"
         });
         if (!res.ok) throw new Error("Failed to mark as read");
-        return res.json();
+        return safeJson(res);
     },
 
     markAllAsRead: async () => {
@@ -34,14 +34,14 @@ export const notificationApi = {
             method: "POST"
         });
         if (!res.ok) throw new Error("Failed to mark all as read");
-        return res.json();
+        return safeJson(res);
     },
 
     clearChatBySender: async (senderId: number) => {
         const res = await authFetch(`/api/notifications/clear-chat?senderId=${senderId}`, {
             method: "POST"
         });
-        if (res.ok) return res.json();
+        if (res.ok) return safeJson(res);
         return null;
     }
 };

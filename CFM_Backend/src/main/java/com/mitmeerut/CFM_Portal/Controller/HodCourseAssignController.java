@@ -1,6 +1,9 @@
 package com.mitmeerut.CFM_Portal.Controller;
 
 import com.mitmeerut.CFM_Portal.Model.CourseTeacher;
+import com.mitmeerut.CFM_Portal.Model.Teacher;
+import com.mitmeerut.CFM_Portal.Repository.DepartmentRepository;
+import com.mitmeerut.CFM_Portal.Repository.TeacherRepository;
 import com.mitmeerut.CFM_Portal.Service.CourseTeacherService;
 import com.mitmeerut.CFM_Portal.dto.AssignCourseDTO;
 import com.mitmeerut.CFM_Portal.security.user.CustomUserDetails;
@@ -18,11 +21,17 @@ import java.util.stream.Collectors;
 @CrossOrigin(origins = { "http://localhost:5000", "http://localhost:5173" }, allowCredentials = "true")
 public class HodCourseAssignController {
 
-    private CourseTeacherService courseTeacherService;
+    private final CourseTeacherService courseTeacherService;
+    private final DepartmentRepository departmentRepository;
+    private final TeacherRepository teacherRepository;
 
     @Autowired
-    public HodCourseAssignController(CourseTeacherService courseTeacherService) {
+    public HodCourseAssignController(CourseTeacherService courseTeacherService,
+            DepartmentRepository departmentRepository,
+            TeacherRepository teacherRepository) {
         this.courseTeacherService = courseTeacherService;
+        this.departmentRepository = departmentRepository;
+        this.teacherRepository = teacherRepository;
     }
 
     @PostMapping("/assign-course")
@@ -57,6 +66,9 @@ public class HodCourseAssignController {
                     item.put("courseTitle", ct.getCourse().getTitle());
                     item.put("teacherId", ct.getTeacher().getId());
                     item.put("teacherName", ct.getTeacher().getName());
+                    item.put("departmentId", ct.getDepartment() != null ? ct.getDepartment().getId() : null);
+                    item.put("departmentName", ct.getDepartment() != null ? ct.getDepartment().getName() : "N/A");
+                    item.put("departmentCode", ct.getDepartment() != null ? ct.getDepartment().getCode() : "");
                     item.put("section", ct.getSection());
                     item.put("academicYear", ct.getAcademicYear());
                     item.put("isSubjectHead", ct.getIsSubjectHead() != null ? ct.getIsSubjectHead() : false);
@@ -64,6 +76,27 @@ public class HodCourseAssignController {
                 })
                 .collect(Collectors.toList());
 
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/departments")
+    @PreAuthorize("hasRole('HOD') or hasAuthority('MANAGE_DEPT')")
+    public ResponseEntity<?> getAllDepartments() {
+        return ResponseEntity.ok(departmentRepository.findAll());
+    }
+
+    @GetMapping("/teachers-by-department")
+    @PreAuthorize("hasRole('HOD') or hasAuthority('MANAGE_DEPT')")
+    public ResponseEntity<?> getTeachersByDepartment(@RequestParam("department_id") Long departmentId) {
+        List<Teacher> teachers = teacherRepository.findByDepartmentId(departmentId);
+        List<Map<String, Object>> result = teachers.stream().map(t -> {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", t.getId());
+            map.put("name", t.getName());
+            map.put("departmentName", t.getDepartment() != null ? t.getDepartment().getName() : "N/A");
+            map.put("departmentCode", t.getDepartment() != null ? t.getDepartment().getCode() : "");
+            return map;
+        }).collect(Collectors.toList());
         return ResponseEntity.ok(result);
     }
 

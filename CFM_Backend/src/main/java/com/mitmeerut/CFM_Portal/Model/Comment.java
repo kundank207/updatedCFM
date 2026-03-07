@@ -6,10 +6,11 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "Comment")
 public class Comment {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne 
+    @ManyToOne
     @JoinColumn(name = "course_file_id")
     private CourseFile courseFile;
 
@@ -38,25 +39,79 @@ public class Comment {
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    public Comment(){}
+    public Comment() {
+    }
 
     // getters & setters
-    public Long getId(){ return id; }
-    public void setId(Long id){ this.id = id; }
-    public CourseFile getCourseFile(){ return courseFile; }
-    public void setCourseFile(CourseFile courseFile){ this.courseFile = courseFile; }
-    public Heading getHeading(){ return heading; }
-    public void setHeading(Heading heading){ this.heading = heading; }
-    public Document getDocument(){ return document; }
-    public void setDocument(Document document){ this.document = document; }
-    public Teacher getAuthor(){ return author; }
-    public void setAuthor(Teacher author){ this.author = author; }
-    public String getText(){ return text; }
-    public void setText(String text){ this.text = text; }
-    public Comment getParentComment(){ return parentComment; }
-    public void setParentComment(Comment parentComment){ this.parentComment = parentComment; }
-    public Boolean getIsReceived(){ return isReceived; }
-    public void setIsReceived(Boolean isReceived){ this.isReceived = isReceived; }
-    public LocalDateTime getCreatedAt(){ return createdAt; }
-    public void setCreatedAt(LocalDateTime createdAt){ this.createdAt = createdAt; }
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public CourseFile getCourseFile() {
+        return courseFile;
+    }
+
+    public void setCourseFile(CourseFile courseFile) {
+        this.courseFile = courseFile;
+    }
+
+    public Heading getHeading() {
+        return heading;
+    }
+
+    public void setHeading(Heading heading) {
+        this.heading = heading;
+    }
+
+    public Document getDocument() {
+        return document;
+    }
+
+    public void setDocument(Document document) {
+        this.document = document;
+    }
+
+    public Teacher getAuthor() {
+        return author;
+    }
+
+    public void setAuthor(Teacher author) {
+        this.author = author;
+    }
+
+    public String getText() {
+        return text;
+    }
+
+    public void setText(String text) {
+        this.text = text;
+    }
+
+    public Comment getParentComment() {
+        return parentComment;
+    }
+
+    public void setParentComment(Comment parentComment) {
+        this.parentComment = parentComment;
+    }
+
+    public Boolean getIsReceived() {
+        return isReceived;
+    }
+
+    public void setIsReceived(Boolean isReceived) {
+        this.isReceived = isReceived;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
 }

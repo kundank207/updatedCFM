@@ -3,8 +3,10 @@ package com.mitmeerut.CFM_Portal.Service;
 import com.mitmeerut.CFM_Portal.Model.Course;
 import com.mitmeerut.CFM_Portal.Model.CourseTeacher;
 import com.mitmeerut.CFM_Portal.Model.Teacher;
+import com.mitmeerut.CFM_Portal.Model.Department;
 import com.mitmeerut.CFM_Portal.Repository.CourseRepository;
 import com.mitmeerut.CFM_Portal.Repository.CourseTeacherRepository;
+import com.mitmeerut.CFM_Portal.Repository.DepartmentRepository;
 import com.mitmeerut.CFM_Portal.Repository.TeacherRepository;
 import com.mitmeerut.CFM_Portal.dto.AssignCourseDTO;
 import com.mitmeerut.CFM_Portal.security.user.CustomUserDetails;
@@ -20,81 +22,67 @@ public class CourseTeacherService {
     private final CourseRepository courseRepo;
     private final TeacherRepository teacherRepo;
     private final CourseTeacherRepository courseTeacherRepo;
+    private final DepartmentRepository departmentRepo;
 
     public CourseTeacherService(
             CourseRepository courseRepo,
             TeacherRepository teacherRepo,
-            CourseTeacherRepository courseTeacherRepo) {
+            CourseTeacherRepository courseTeacherRepo,
+            DepartmentRepository departmentRepo) {
         this.courseRepo = courseRepo;
         this.teacherRepo = teacherRepo;
         this.courseTeacherRepo = courseTeacherRepo;
+        this.departmentRepo = departmentRepo;
     }
 
     public void assignCourse(AssignCourseDTO dto, CustomUserDetails user) {
         System.out.println("DEBUG SERVICE: assignCourse called with " + dto);
         Teacher hod = user.getTeacher();
         if (hod == null) {
-            System.out.println("DEBUG SERVICE: HOD is null");
             throw new RuntimeException("HOD profile not found for user " + user.getUsername());
         }
 
-        System.out.println("DEBUG SERVICE: Fetching teacher " + dto.getTeacherId());
         Teacher teacher = teacherRepo.findById(dto.getTeacherId())
                 .orElseThrow(() -> new RuntimeException("Teacher not found with ID: " + dto.getTeacherId()));
 
-        if (!teacher.getDepartment().getId()
-                .equals(hod.getDepartment().getId())) {
-            System.out.println("DEBUG SERVICE: Department mismatch (Teacher vs HOD)");
-            throw new AccessDeniedException("Teacher not in your department");
-        }
+        Department department = departmentRepo.findById(dto.getDepartmentId())
+                .orElseThrow(() -> new RuntimeException("Department not found with ID: " + dto.getDepartmentId()));
 
-        System.out.println("DEBUG SERVICE: Fetching course " + dto.getCourseId());
         Course course = courseRepo.findById(dto.getCourseId())
                 .orElseThrow(() -> new RuntimeException("Course not found with ID: " + dto.getCourseId()));
 
+        // Cross-department is allowed now, but we check if course belongs to HOD's
+        // department
         Long courseDeptId = courseRepo.findDepartmentIdByProgramId(course.getProgramId());
-
         if (!courseDeptId.equals(hod.getDepartment().getId())) {
-            System.out.println("DEBUG SERVICE: Course department mismatch");
             throw new AccessDeniedException("Course not in your department");
         }
 
-        if (courseTeacherRepo
-                .existsByCourseIdAndTeacherIdAndAcademicYearAndSection(
-                        dto.getCourseId(),
-                        dto.getTeacherId(),
-                        dto.getAcademicYear(),
-                        dto.getSection())) {
-            System.out.println("DEBUG SERVICE: Assignment already exists");
-            throw new RuntimeException("Course already assigned");
+        // Rule 3: Prevent Duplicate Course Assignment
+        if (courseTeacherRepo.existsByCourseIdAndTeacherIdAndAcademicYearAndSection(
+                dto.getCourseId(), dto.getTeacherId(), dto.getAcademicYear(), dto.getSection())) {
+            throw new RuntimeException("This course is already assigned to this teacher.");
+        }
+
+        // Rule 2: Manual Subject Head Assignment
+        if (dto.getIsSubjectHead() != null && dto.getIsSubjectHead()) {
+            List<CourseTeacher> existingSH = courseTeacherRepo.findSubjectHeadByCourseAndSection(
+                    dto.getCourseId(), dto.getAcademicYear(), dto.getSection());
+            if (!existingSH.isEmpty()) {
+                throw new RuntimeException(
+                        "This course already has a Subject Head. Please remove the existing Subject Head first.");
+            }
         }
 
         CourseTeacher ct = new CourseTeacher();
         ct.setCourse(course);
         ct.setTeacher(teacher);
+        ct.setDepartment(department);
         ct.setAcademicYear(dto.getAcademicYear());
         ct.setSection(dto.getSection());
         ct.setIsSubjectHead(dto.getIsSubjectHead() != null ? dto.getIsSubjectHead() : false);
 
-        // Check for existing Subject Head if new assignment is marked as Subject Head
-        if (dto.getIsSubjectHead() != null && dto.getIsSubjectHead()) {
-            List<CourseTeacher> existingSH = courseTeacherRepo.findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
-                    dto.getCourseId(), dto.getAcademicYear());
-            for (CourseTeacher sh : existingSH) {
-                // Skip if somehow the same teacher is already assigned (although
-                // existsBy... check handles this)
-                if (!sh.getTeacher().getId().equals(teacher.getId())) {
-                    System.out.println("DEBUG SERVICE: Upgrading Subject Head. Removing role from Teacher ID: "
-                            + sh.getTeacher().getId());
-                    sh.setIsSubjectHead(false);
-                    courseTeacherRepo.save(sh);
-                }
-            }
-        }
-
-        System.out.println("DEBUG SERVICE: Saving assignment...");
         courseTeacherRepo.save(ct);
-        System.out.println("DEBUG SERVICE: Assignment saved.");
     }
 
     public List<CourseTeacher> getAllAssignmentsForDepartment(CustomUserDetails user) {
@@ -126,10 +114,13 @@ public class CourseTeacherService {
         if (dto.getTeacherId() != null) {
             Teacher teacher = teacherRepo.findById(dto.getTeacherId())
                     .orElseThrow(() -> new RuntimeException("Teacher not found"));
-            if (!teacher.getDepartment().getId().equals(hod.getDepartment().getId())) {
-                throw new RuntimeException("Teacher not in your department");
-            }
             ct.setTeacher(teacher);
+        }
+
+        if (dto.getDepartmentId() != null) {
+            Department department = departmentRepo.findById(dto.getDepartmentId())
+                    .orElseThrow(() -> new RuntimeException("Department not found"));
+            ct.setDepartment(department);
         }
 
         if (dto.getCourseId() != null) {
@@ -151,17 +142,14 @@ public class CourseTeacherService {
         }
 
         if (dto.getIsSubjectHead() != null) {
-            // If setting as Subject Head, ensure no one else is Subject Head for this
-            // course/AY
+            // Rule 2: Manual Subject Head Assignment
             if (dto.getIsSubjectHead()) {
-                List<CourseTeacher> existingSH = courseTeacherRepo.findByCourseIdAndAcademicYearAndIsSubjectHeadTrue(
-                        ct.getCourse().getId(), ct.getAcademicYear());
+                List<CourseTeacher> existingSH = courseTeacherRepo.findSubjectHeadByCourseAndSection(
+                        ct.getCourse().getId(), ct.getAcademicYear(), ct.getSection());
                 for (CourseTeacher sh : existingSH) {
-                    if (!sh.getId().equals(ct.getId())) { // Don't modify the current record being updated
-                        System.out.println("DEBUG SERVICE: Upgrading Subject Head. Removing role from Teacher ID: "
-                                + sh.getTeacher().getId());
-                        sh.setIsSubjectHead(false);
-                        courseTeacherRepo.save(sh);
+                    if (!sh.getId().equals(ct.getId())) {
+                        throw new RuntimeException(
+                                "This course already has a Subject Head. Please remove the existing Subject Head first.");
                     }
                 }
             }

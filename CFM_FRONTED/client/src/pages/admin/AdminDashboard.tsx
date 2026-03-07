@@ -12,7 +12,7 @@ import { Link } from "react-router-dom";
 
 
 
-const COLORS = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b'];
+const COLORS = ['#6366f1', '#8b5cf6', '#d946ef', '#f43f5e'];
 
 export default function AdminDashboard() {
   const { data: stats, isLoading: statsLoading } = useQuery({
@@ -76,24 +76,67 @@ export default function AdminDashboard() {
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 <span>System Growth Trends</span>
-                <Badge variant="outline" className="text-blue-600 bg-blue-50">Live Analytics</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="text-indigo-600 bg-indigo-50 border-indigo-100 flex items-center gap-1.5 px-2.5 py-1">
+                    <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></div>
+                    Live Analytics
+                  </Badge>
+                </div>
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="h-[300px]">
+              <div className="h-[300px] w-full mt-2">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={growthData || []}>
+                  <AreaChart data={growthData || []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="colorUploads" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#2563eb" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
+                      <linearGradient id="colorGrowth" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.4} />
+                        <stop offset="50%" stopColor="#6366f1" stopOpacity={0.1} />
+                        <stop offset="95%" stopColor="#818cf8" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                    <XAxis dataKey="name" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-                    <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-                    <Tooltip contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }} />
-                    <Area type="monotone" dataKey="uploads" stroke="#2563eb" strokeWidth={2} fillOpacity={1} fill="url(#colorUploads)" />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.08} />
+                    <XAxis
+                      dataKey="name"
+                      stroke="#94a3b8"
+                      fontSize={11}
+                      fontWeight={500}
+                      tickLine={false}
+                      axisLine={false}
+                      dy={15}
+                    />
+                    <YAxis
+                      stroke="#94a3b8"
+                      fontSize={11}
+                      fontWeight={500}
+                      tickLine={false}
+                      axisLine={false}
+                      dx={-5}
+                    />
+                    <Tooltip
+                      cursor={{ stroke: '#6366f1', strokeWidth: 1, strokeDasharray: '4 4' }}
+                      contentStyle={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                        backdropFilter: 'blur(12px)',
+                        borderRadius: '16px',
+                        border: '1px solid rgba(79, 70, 229, 0.1)',
+                        boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
+                        padding: '12px'
+                      }}
+                      itemStyle={{ color: '#4338ca', fontWeight: 700, fontSize: '14px' }}
+                      labelStyle={{ color: '#64748b', marginBottom: '4px', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase' }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="uploads"
+                      stroke="#4f46e5"
+                      strokeWidth={3}
+                      fillOpacity={1}
+                      fill="url(#colorGrowth)"
+                      activeDot={{ r: 6, stroke: '#fff', strokeWidth: 2, fill: '#4f46e5', boxShadow: '0 0 10px rgba(79, 70, 229, 0.5)' }}
+                      dot={{ r: 4, fill: '#fff', stroke: '#4f46e5', strokeWidth: 2 }}
+                      animationDuration={1500}
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -117,16 +160,36 @@ export default function AdminDashboard() {
                       cx="50%"
                       cy="50%"
                       innerRadius={70}
-                      outerRadius={100}
-                      paddingAngle={4}
+                      outerRadius={95}
+                      paddingAngle={8}
                       dataKey="value"
+                      animationBegin={0}
+                      animationDuration={1500}
+                      stroke="none"
                     >
                       {(distributionData || []).map((_: any, index: number) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={COLORS[index % COLORS.length]}
+                          className="hover:opacity-80 transition-opacity cursor-pointer"
+                        />
                       ))}
                     </Pie>
-                    <Tooltip />
-                    <Legend verticalAlign="bottom" height={36} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                        backdropFilter: 'blur(8px)',
+                        borderRadius: '12px',
+                        border: '1px solid rgba(255,255,255,0.2)',
+                        boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                      }}
+                    />
+                    <Legend
+                      verticalAlign="bottom"
+                      height={36}
+                      iconType="circle"
+                      formatter={(value) => <span className="text-xs font-medium text-slate-600 uppercase tracking-tighter">{value}</span>}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -147,23 +210,23 @@ export default function AdminDashboard() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {activityLogs?.map((log: any) => (
-                  <div key={log.id} className="flex items-start gap-3 pb-3 border-b last:border-0">
-                    <div className="flex-shrink-0 w-2 h-2 rounded-full mt-2 bg-blue-600"></div>
+              <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+                {activityLogs?.slice(0, 12).map((log: any) => (
+                  <div key={log.id} className="flex items-start gap-3 pb-3 border-b last:border-0 hover:bg-slate-50/50 transition-colors p-1 rounded-md">
+                    <div className="flex-shrink-0 w-2 h-2 rounded-full mt-2 bg-blue-600 animate-pulse"></div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{log.actor}</p>
+                      <p className="text-sm font-semibold truncate text-slate-800">{log.actor}</p>
                       <div className="flex items-center gap-2 mt-1">
                         <Badge variant="outline" className={
-                          log.action?.includes('Deleted') ? 'bg-red-50 text-red-700' :
-                            log.action?.includes('Approved') || log.action?.includes('Registration') ? 'bg-green-50 text-green-700' :
-                              'bg-blue-50 text-blue-700'
+                          log.action?.includes('Deleted') ? 'bg-red-50 text-red-700 border-red-100' :
+                            log.action?.includes('Approved') || log.action?.includes('Registration') ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
+                              'bg-blue-50 text-blue-700 border-blue-100'
                         }>
                           {log.action}
                         </Badge>
-                        <span className="text-xs text-muted-foreground">{log.timestamp}</span>
+                        <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">{log.timestamp}</span>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1">{log.details}</p>
+                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{log.details}</p>
                     </div>
                   </div>
                 ))}

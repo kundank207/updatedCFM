@@ -1,8 +1,6 @@
 package com.mitmeerut.CFM_Portal.Model;
 
 import jakarta.persistence.*;
-
-import jakarta.persistence.*;
 import lombok.Data;
 
 @Entity
@@ -23,6 +21,10 @@ public class CourseTeacher {
 
     @Column(name = "academic_year")
     private String academicYear;
+
+    @ManyToOne
+    @JoinColumn(name = "department_id")
+    private Department department;
 
     @Column(name = "is_subject_head")
     private Boolean isSubjectHead = false;

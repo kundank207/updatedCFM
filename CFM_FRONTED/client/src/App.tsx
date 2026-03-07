@@ -41,6 +41,7 @@ import AssignCoursesPage from "@/pages/hod/HodAssignCourse.tsx";
 import DepartmentFacultyPage from "@/pages/hod/DepartmentFaculty";
 import DepartmentManagementPage from "./pages/hod/AddCoursePage";
 import HodApprovalsPage from "@/pages/hod/HodApprovals";
+import HodApprovedRecordsPage from "@/pages/hod/HodApprovedRecords";
 import HodCourseReviewPage from "@/pages/hod/HodCourseReview";
 import HodTeachersPage from "@/pages/hod/HodTeachers";
 import HodTeacherActivityPage from "@/pages/hod/HodTeacherActivity";
@@ -61,11 +62,13 @@ import AdminDepartmentsPage from "@/pages/admin/AdminDepartments";
 import AdminProgramsPage from "@/pages/admin/AdminPrograms";
 import AdminTemplatesPage from "@/pages/admin/AdminTemplates";
 //import AdminAuditLogsPage from "@/pages/admin/AdminAuditLogs";
+import AdminAuditLogsPage from "@/pages/admin/AdminAuditLogs";
 import AdminSettingsPage from "@/pages/admin/AdminSettings";
 import SystemHealthDashboard from "@/pages/admin/SystemHealthDashboard";
 import AdminChat from "@/pages/admin/AdminChat";
 
 /* ===================== SUBJECT HEAD ===================== */
+// ... (skipping lines for brevity in instruction, using actual lines in replacement)
 import SubjectHeadDashboardPage from "@/pages/subjectHead/SubjectHeadDashboard";
 import SubjectHeadCourseReviewPage from "@/pages/subjectHead/SubjectHeadCourseReview";
 import SubjectHeadSubjectsPage from "@/pages/subjectHead/SubjectHeadSubjects";
@@ -73,6 +76,7 @@ import SubjectHeadReviewsPage from "@/pages/subjectHead/SubjectHeadReviews";
 import SubjectHeadCommentsPage from "@/pages/subjectHead/SubjectHeadComments";
 import SubjectHeadSettingsPage from "@/pages/subjectHead/SubjectHeadSettings";
 import SubjectHeadReportsPage from "@/pages/subjectHead/ReportsPage";
+import SubjectHeadApprovalsPage from "@/pages/subjectHead/SubjectHeadApprovals";
 
 /* ===================== FALLBACK ===================== */
 import NotFound from "@/pages/not-found";
@@ -123,6 +127,7 @@ function Router() {
         <Route path="institutes" element={<AdminInstitutesPage />} />
         <Route path="departments" element={<AdminDepartmentsPage />} />
         <Route path="programs" element={<AdminProgramsPage />} />
+        <Route path="activity" element={<AdminAuditLogsPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
         <Route path="system-health" element={<SystemHealthDashboard />} />
         <Route path="messages" element={<AdminChat />} />
@@ -140,7 +145,8 @@ function Router() {
         <Route index element={<HodDashboardPage />} />
         <Route path="dashboard" element={<HodDashboardPage />} />
         <Route path="overview" element={<HodDashboardPage />} />
-        <Route path="approvals" element={<HodApprovalsPage />} />
+        <Route path="executive-reviews" element={<HodApprovalsPage />} />
+        <Route path="approved-records" element={<HodApprovedRecordsPage />} />
         <Route path="review/:courseFileId" element={<HodCourseReviewPage />} />
         <Route path="courses" element={<AssignCoursesPage />} />
         <Route path="department-faculty" element={<DepartmentFacultyPage />} />
@@ -171,10 +177,10 @@ function Router() {
         <Route path="settings" element={<SubjectHeadSettingsPage />} />
         <Route path="review/:courseFileId" element={<SubjectHeadCourseReviewPage />} />
         <Route path="courses" element={<SubjectHeadSubjectsPage />} />
-        <Route path="history" element={<SubjectHeadReviewsPage />} />
+        <Route path="history" element={<SubjectHeadApprovalsPage />} />
         <Route path="reports" element={<SubjectHeadReportsPage />} />
         {/* Permission-gated routes */}
-        <Route path="approvals" element={<HodApprovalsPage />} />
+        <Route path="approvals" element={<SubjectHeadApprovalsPage />} />
         <Route path="files" element={<FilesPage />} />
         <Route path="templates" element={<TemplateSelectionPage />} />
         <Route path="faculty-list" element={<DepartmentFacultyPage />} />

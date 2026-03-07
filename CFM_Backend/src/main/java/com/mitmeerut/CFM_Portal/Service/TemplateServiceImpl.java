@@ -83,6 +83,8 @@ public class TemplateServiceImpl implements TemplateService {
         existing.setDescription(template.getDescription());
         existing.setStructure(template.getStructure());
         existing.setChecklist(template.getChecklist());
+        existing.setTemplateType(template.getTemplateType());
+        existing.setSectionsCount(template.getSectionsCount());
 
         return repo.save(existing);
     }

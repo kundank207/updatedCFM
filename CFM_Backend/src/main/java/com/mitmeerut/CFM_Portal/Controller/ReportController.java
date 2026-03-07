@@ -1,5 +1,6 @@
 package com.mitmeerut.CFM_Portal.Controller;
 
+import com.mitmeerut.CFM_Portal.Model.ApprovalStatus;
 import com.mitmeerut.CFM_Portal.Model.*;
 import com.mitmeerut.CFM_Portal.Repository.*;
 import com.mitmeerut.CFM_Portal.security.user.CustomUserDetails;
@@ -45,10 +46,10 @@ public class ReportController {
         Map<String, Object> summary = new HashMap<>();
         summary.put("totalFiles", supervisedFiles.size());
         summary.put("pendingFiles", supervisedFiles.stream()
-                .filter(f -> "SUBMITTED".equals(f.getStatus()) || "PENDING_SUBJECT_HEAD".equals(f.getStatus()))
+                .filter(f -> f.getStatus() == ApprovalStatus.SUBMITTED)
                 .count());
         summary.put("approvedFiles", supervisedFiles.stream()
-                .filter(f -> "APPROVED".equals(f.getStatus()) || f.getStatus().contains("HOD"))
+                .filter(f -> f.getStatus() == ApprovalStatus.APPROVED)
                 .count());
 
         // Count documents across all supervised files
@@ -66,6 +67,9 @@ public class ReportController {
     /**
      * Get monthly uploads (last 6 months)
      */
+    /**
+     * Get monthly uploads (Dynamic Last 6 Months)
+     */
     @GetMapping("/monthly-uploads")
     public ResponseEntity<List<Map<String, Object>>> getMonthlyUploads(
             @AuthenticationPrincipal CustomUserDetails user) {
@@ -75,22 +79,22 @@ public class ReportController {
         // Get all documents for these files
         List<Document> documents = getAllDocuments(supervisedFiles);
 
-        // Map month name to count
+        // Dynamic last 6 months
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
         Map<String, Long> monthlyCounts = new LinkedHashMap<>();
 
-        // Last 6 months names (Jan to Jun as per user requirement, but let's make it
-        // real last 6 months)
-        // User asked specifically for Jan-Jun in prompt, but dynamic is better.
-        // I'll stick to a reasonable range or exactly what they requested if it looks
-        // better.
-        String[] months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun" };
-        for (String m : months)
-            monthlyCounts.put(m, 0L);
+        for (int i = 5; i >= 0; i--) {
+            String monthName = now.minusMonths(i).getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+            monthlyCounts.put(monthName, 0L);
+        }
 
+        java.time.LocalDateTime sixMonthsAgo = now.minusMonths(6);
         for (Document doc : documents) {
-            String monthName = doc.getUploadedAt().getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
-            if (monthlyCounts.containsKey(monthName)) {
-                monthlyCounts.put(monthName, monthlyCounts.get(monthName) + 1);
+            if (doc.getUploadedAt().isAfter(sixMonthsAgo)) {
+                String monthName = doc.getUploadedAt().getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+                if (monthlyCounts.containsKey(monthName)) {
+                    monthlyCounts.put(monthName, monthlyCounts.get(monthName) + 1);
+                }
             }
         }
 

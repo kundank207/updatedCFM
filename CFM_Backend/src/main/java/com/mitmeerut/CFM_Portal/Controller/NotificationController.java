@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 
 @RestController
 @RequestMapping("/api/notifications")
@@ -42,46 +43,75 @@ public class NotificationController {
     public ResponseEntity<Map<String, Object>> getUnreadCount(
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         Long userId = userDetails.getUser().getId();
-        List<Notification> unread = notificationRepository.findByUser_IdAndIsReadFalseOrderByCreatedAtDesc(userId);
+        long count = notificationRepository.countByUser_IdAndIsReadFalse(userId);
 
         // Return JSON object
         java.util.Map<String, Object> response = new java.util.HashMap<>();
-        response.put("count", unread.size());
+        response.put("count", count);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{id}/read")
-    public ResponseEntity<Void> markAsRead(@PathVariable("id") Long id) {
+    public ResponseEntity<Map<String, Object>> markAsRead(@PathVariable("id") Long id) {
         notificationRepository.findById(id).ifPresent(note -> {
             note.setIsRead(true);
             notificationRepository.save(note);
         });
-        return ResponseEntity.ok().build();
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("success", true);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/mark-all-read")
-    public ResponseEntity<Void> markAllRead(@AuthenticationPrincipal CustomUserDetails userDetails) {
+    public ResponseEntity<Map<String, Object>> markAllRead(@AuthenticationPrincipal CustomUserDetails userDetails) {
         Long userId = userDetails.getUser().getId();
         List<Notification> unread = notificationRepository.findByUser_IdAndIsReadFalseOrderByCreatedAtDesc(userId);
         for (Notification note : unread) {
             note.setIsRead(true);
         }
         notificationRepository.saveAll(unread);
-        return ResponseEntity.ok().build();
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("success", true);
+        return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteNotification(@PathVariable("id") Long id) {
+    public ResponseEntity<Map<String, Object>> deleteNotification(@PathVariable("id") Long id) {
         notificationService.delete(id);
-        return ResponseEntity.ok().build();
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("success", true);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/create")
+    public ResponseEntity<Map<String, Object>> createNotification(
+            @RequestBody Notification notification) {
+        Notification saved = notificationService.send(notification);
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("notification", saved);
+        return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/mark-read")
+    public ResponseEntity<Map<String, Object>> markAllAsReadPut(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return markAllRead(userDetails);
+    }
+
+    @PutMapping("/mark-read/{id}")
+    public ResponseEntity<Map<String, Object>> markAsReadPut(@PathVariable("id") Long id) {
+        return markAsRead(id);
     }
 
     @PostMapping("/clear-chat")
-    public ResponseEntity<Void> clearChatNotifications(
+    public ResponseEntity<Map<String, Object>> clearChatNotifications(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestParam("senderId") Long senderId) {
         Long userId = userDetails.getUser().getId();
         notificationService.markAsReadBySenderAndType(userId, senderId, "CHAT_MESSAGE");
-        return ResponseEntity.ok().build();
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("success", true);
+        return ResponseEntity.ok(response);
     }
 }

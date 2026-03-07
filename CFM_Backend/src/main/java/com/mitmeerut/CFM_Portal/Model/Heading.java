@@ -6,10 +6,13 @@ import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
 
-
-
 @Entity
-@Table(name = "heading")
+@Table(name = "heading", uniqueConstraints = {
+        @UniqueConstraint(columnNames = { "title", "course_file_id", "parent_heading_id" })
+}, indexes = {
+        @Index(name = "idx_heading_coursefile", columnList = "course_file_id"),
+        @Index(name = "idx_heading_parent", columnList = "parent_heading_id")
+})
 @Data
 public class Heading {
 
@@ -17,7 +20,7 @@ public class Heading {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
+    @ManyToOne(cascade = { CascadeType.PERSIST, CascadeType.MERGE })
     @JoinColumn(name = "course_file_id")
     private CourseFile courseFile;
 
@@ -31,5 +34,3 @@ public class Heading {
 
     private LocalDateTime createdAt;
 }
-
-

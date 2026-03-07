@@ -29,7 +29,8 @@ type HeadingItem = {
 type TemplateItem = {
   id: number;
   name: string;
-  type: "THEORY" | "LAB" | string;
+  templateType: "THEORY" | "LAB" | "PROJECT" | string;
+  sectionsCount: number;
   structure: HeadingItem[];
 };
 
@@ -40,7 +41,7 @@ export default function HodTemplateBuilderPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateType, setTemplateType] =
-    useState<"" | "THEORY" | "LAB">("");
+    useState<"" | "THEORY" | "LAB" | "PROJECT">("");
   const [newHeading, setNewHeading] = useState("");
   const [headings, setHeadings] = useState<HeadingItem[]>([]);
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
@@ -60,9 +61,12 @@ export default function HodTemplateBuilderPage() {
       }
 
       const formatted = data.map((t: any) => {
-        let parsed = { type: "UNKNOWN", headings: [] };
+        let structureHeadings: HeadingItem[] = [];
         try {
-          if (t.structure) parsed = JSON.parse(t.structure);
+          if (t.structure && typeof t.structure === "string") {
+            const parsed = JSON.parse(t.structure);
+            structureHeadings = Array.isArray(parsed.headings) ? parsed.headings : [];
+          }
         } catch (e) {
           console.error("Failed to parse template structure", t);
         }
@@ -70,8 +74,9 @@ export default function HodTemplateBuilderPage() {
         return {
           id: t.id,
           name: t.name,
-          type: parsed.type || "UNKNOWN",
-          structure: Array.isArray(parsed.headings) ? parsed.headings : [],
+          templateType: t.templateType,
+          sectionsCount: t.sectionsCount || 0,
+          structure: structureHeadings,
         };
       });
 
@@ -107,11 +112,7 @@ export default function HodTemplateBuilderPage() {
   const handleEdit = (t: TemplateItem) => {
     setEditingId(t.id);
     setTemplateName(t.name);
-    if (t.type === "THEORY" || t.type === "LAB") {
-      setTemplateType(t.type);
-    } else {
-      setTemplateType("");
-    }
+    setTemplateType(t.templateType as any);
     setHeadings(t.structure);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -162,9 +163,10 @@ export default function HodTemplateBuilderPage() {
 
     const payload = {
       name: templateName,
+      templateType: templateType,
+      sectionsCount: headings.length,
       description: `${templateType} template`,
       structure: JSON.stringify({
-        type: templateType,
         headings,
       }),
       checklist: JSON.stringify([]),
@@ -249,6 +251,7 @@ export default function HodTemplateBuilderPage() {
                   <option value="">Select Type...</option>
                   <option value="THEORY">Theory Course</option>
                   <option value="LAB">Laboratory Course</option>
+                  <option value="PROJECT">Project Work</option>
                 </select>
               </div>
 
@@ -334,8 +337,14 @@ export default function HodTemplateBuilderPage() {
               <Card key={t.id} className={`group hover:border-primary/50 transition-all ${editingId === t.id ? 'ring-2 ring-primary ring-offset-2' : ''}`}>
                 <CardHeader className="pb-3 relative">
                   <div className="flex justify-between items-start">
-                    <Badge variant={t.type === 'LAB' ? "secondary" : "default"} className="mb-2">
-                      {t.type}
+                    <Badge
+                      className={
+                        t.templateType === 'THEORY' ? "bg-blue-600" :
+                          t.templateType === 'LAB' ? "bg-purple-600 text-white" :
+                            "bg-orange-600 text-white"
+                      }
+                    >
+                      {t.templateType}
                     </Badge>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <Button

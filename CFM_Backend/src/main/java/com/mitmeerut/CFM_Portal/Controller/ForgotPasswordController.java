@@ -48,7 +48,7 @@ public class ForgotPasswordController {
             return ResponseEntity.badRequest().body(response);
         }
 
-        User user = userRepository.findByEmail(email.trim().toLowerCase());
+        User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
         if (user == null) {
             // Don't reveal if email exists or not (security)
             Map<String, String> response = new HashMap<>();
@@ -103,7 +103,7 @@ public class ForgotPasswordController {
             return ResponseEntity.badRequest().body(response);
         }
 
-        User user = userRepository.findByEmail(email.trim().toLowerCase());
+        User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
         if (user == null) {
             Map<String, Object> errorMap = new HashMap<>();
             errorMap.put("error", "Invalid email");
@@ -151,7 +151,7 @@ public class ForgotPasswordController {
             return ResponseEntity.badRequest().body(response);
         }
 
-        User user = userRepository.findByEmail(email.trim().toLowerCase());
+        User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
         if (user == null) {
             Map<String, String> errorMap = new HashMap<>();
             errorMap.put("error", "Invalid email");

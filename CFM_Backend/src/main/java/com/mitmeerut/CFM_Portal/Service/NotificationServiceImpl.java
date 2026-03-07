@@ -37,9 +37,8 @@ public class NotificationServiceImpl implements NotificationService {
             dto.put("senderName", saved.getSender().getUsername());
         }
 
-        messagingTemplate.convertAndSendToUser(
-                saved.getUser().getUsername(),
-                "/queue/notifications",
+        messagingTemplate.convertAndSend(
+                "/topic/notifications/" + saved.getUser().getId(),
                 dto);
         return saved;
     }

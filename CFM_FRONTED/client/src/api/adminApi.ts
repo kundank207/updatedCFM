@@ -1,4 +1,4 @@
-import { authFetch } from "@/utils/authFetch";
+import { authFetch, safeJson } from "@/utils/authFetch";
 
 export interface DashboardStats {
     totalUsers: number;
@@ -90,24 +90,34 @@ export const adminApi = {
 
     // Chat
     getChatHistory: async (otherUserId: number) => {
-        const res = await authFetch(`/api/chat/private/history/${otherUserId}`);
+        const res = await authFetch(`/api/chat/${otherUserId}/messages`);
         if (!res.ok) throw new Error("Failed to fetch chat history");
-        return res.json();
+        const data = await safeJson(res);
+        return data?.messages || [];
     },
-    sendPrivateMessage: async (receiverId: number, content: string) => {
-        const res = await authFetch(`/api/chat/private/send`, {
+    sendPrivateMessage: async (receiverId: number, message: string) => {
+        const res = await authFetch(`/api/chat/${receiverId}/send`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ receiverId, content })
+            body: JSON.stringify({ message })
         });
         if (!res.ok) throw new Error("Failed to send message");
-        return res.json();
+        const data = await safeJson(res);
+        return data?.message; // Returns the saved ChatMessage object
+    },
+    deleteMessage: async (messageId: number) => {
+        const res = await authFetch(`/api/chat/${messageId}`, {
+            method: 'DELETE'
+        });
+        if (!res.ok) throw new Error("Failed to delete message");
+        return safeJson(res);
     },
     markChatAsSeen: async (senderId: number) => {
-        const res = await authFetch(`/api/chat/private/seen/${senderId}`, {
+        const res = await authFetch(`/api/chat/seen/${senderId}`, {
             method: 'POST'
         });
         if (!res.ok) throw new Error("Failed to mark chat as seen");
+        return safeJson(res);
     },
     getTeachers: async () => {
         const res = await authFetch("/api/admin/teachers");

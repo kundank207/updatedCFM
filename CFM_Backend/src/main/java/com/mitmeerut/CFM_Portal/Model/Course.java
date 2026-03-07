@@ -1,9 +1,14 @@
 package com.mitmeerut.CFM_Portal.Model;
 
 import jakarta.persistence.*;
+import lombok.Data;
 import java.time.LocalDateTime;
 
 @Entity
+@Table(name = "Course", uniqueConstraints = {
+		@UniqueConstraint(columnNames = { "title", "semester_id" })
+})
+@Data
 public class Course {
 
 	@Id
@@ -33,6 +38,15 @@ public class Course {
 
 	@Column(name = "contact_hour")
 	private Integer contactHour;
+
+	@Column(name = "has_theory", nullable = false)
+	private Boolean hasTheory = true;
+
+	@Column(name = "has_lab", nullable = false)
+	private Boolean hasLab = false;
+
+	@Column(name = "has_project", nullable = false)
+	private Boolean hasProject = false;
 
 	@Column(name = "created_at", updatable = false)
 	private LocalDateTime createdAt = LocalDateTime.now();
@@ -107,6 +121,30 @@ public class Course {
 
 	public void setCreatedAt(LocalDateTime createdAt) {
 		this.createdAt = createdAt;
+	}
+
+	public Boolean getHasTheory() {
+		return hasTheory;
+	}
+
+	public void setHasTheory(Boolean hasTheory) {
+		this.hasTheory = hasTheory;
+	}
+
+	public Boolean getHasLab() {
+		return hasLab;
+	}
+
+	public void setHasLab(Boolean hasLab) {
+		this.hasLab = hasLab;
+	}
+
+	public Boolean getHasProject() {
+		return hasProject;
+	}
+
+	public void setHasProject(Boolean hasProject) {
+		this.hasProject = hasProject;
 	}
 
 	public Program getProgram() {

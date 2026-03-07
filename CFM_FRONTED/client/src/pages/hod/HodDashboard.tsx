@@ -72,7 +72,7 @@ interface FacultyMember {
    STATIC DATA FOR CHARTS
 ======================= */
 
-const COLORS = ["#7c3aed", "#2563eb", "#db2777", "#ea580c"];
+const COLORS = ["#8b5cf6", "#6366f1", "#06b6d4", "#f43f5e", "#f59e0b"];
 
 /* =======================
    COMPONENT
@@ -225,11 +225,13 @@ export default function HodDashboardPage() {
 
         <div className="flex items-center gap-2">
           <Button
-            className="bg-blue-600 hover:bg-blue-700"
-            onClick={() => navigate("/hod/approvals")}
+            className="bg-blue-600 hover:bg-blue-700 font-bold shadow-lg shadow-blue-100 transition-all active:scale-95"
+            onClick={() => navigate("/hod/executive-reviews")}
           >
             <Shield className="h-4 w-4 mr-2" />
-            Manage Approvals
+            {stats.pendingApprovals > 0
+              ? `Review Pendings (${stats.pendingApprovals})`
+              : "Executive Reviews"}
           </Button>
         </div>
       </div>
@@ -263,11 +265,45 @@ export default function HodDashboardPage() {
               <div className="h-[300px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={engagementData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" />
-                    <YAxis />
-                    <Tooltip />
-                    <Bar dataKey="activity" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                    <defs>
+                      <linearGradient id="hodEngagementGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.8} />
+                        <stop offset="100%" stopColor="#7c3aed" stopOpacity={1} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.1} />
+                    <XAxis
+                      dataKey="name"
+                      stroke="#888888"
+                      fontSize={12}
+                      tickLine={false}
+                      axisLine={false}
+                      dy={10}
+                    />
+                    <YAxis
+                      stroke="#888888"
+                      fontSize={12}
+                      tickLine={false}
+                      axisLine={false}
+                      dx={-10}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(124, 58, 237, 0.05)', radius: 8 }}
+                      contentStyle={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                        backdropFilter: 'blur(8px)',
+                        borderRadius: '12px',
+                        border: '1px solid rgba(255,255,255,0.2)',
+                        boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                      }}
+                    />
+                    <Bar
+                      dataKey="activity"
+                      fill="url(#hodEngagementGradient)"
+                      radius={[6, 6, 0, 0]}
+                      barSize={32}
+                      animationDuration={1500}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -292,17 +328,36 @@ export default function HodDashboardPage() {
                       data={courseBreakdown}
                       cx="50%"
                       cy="50%"
-                      innerRadius={60}
-                      outerRadius={85}
+                      innerRadius={70}
+                      outerRadius={95}
                       dataKey="value"
-                      paddingAngle={4}
+                      paddingAngle={8}
+                      stroke="none"
+                      animationDuration={1500}
                     >
                       {(courseBreakdown || []).map((_, i) => (
-                        <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                        <Cell
+                          key={i}
+                          fill={COLORS[i % COLORS.length]}
+                          className="hover:opacity-80 transition-opacity cursor-pointer"
+                        />
                       ))}
                     </Pie>
-                    <Tooltip />
-                    <Legend />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                        backdropFilter: 'blur(8px)',
+                        borderRadius: '12px',
+                        border: '1px solid rgba(255,255,255,0.2)',
+                        boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'
+                      }}
+                    />
+                    <Legend
+                      verticalAlign="bottom"
+                      height={36}
+                      iconType="circle"
+                      formatter={(value) => <span className="text-xs font-medium text-slate-600 uppercase tracking-tighter">{value}</span>}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -379,10 +434,10 @@ export default function HodDashboardPage() {
               {pendingApprovals.length > 4 && (
                 <Button
                   variant="outline"
-                  className="w-full"
-                  onClick={() => navigate("/hod/approvals")}
+                  className="w-full font-bold border-slate-200 text-slate-600 hover:bg-slate-50"
+                  onClick={() => navigate("/hod/executive-reviews")}
                 >
-                  View all approvals
+                  Enter Executive Review Portal
                 </Button>
               )}
             </CardContent>

@@ -47,6 +47,7 @@ interface InlineCommentDialogProps {
     fileName?: string;
     isOpen: boolean;
     onClose: () => void;
+    onSuccess?: () => void;
 }
 
 export function InlineCommentDialog({
@@ -57,6 +58,7 @@ export function InlineCommentDialog({
     fileName,
     isOpen,
     onClose,
+    onSuccess,
 }: InlineCommentDialogProps) {
     const { toast } = useToast();
     const [comments, setComments] = useState<CommentItem[]>([]);
@@ -121,6 +123,7 @@ export function InlineCommentDialog({
                 });
                 setNewComment("");
                 loadComments();
+                if (onSuccess) onSuccess();
             } else {
                 throw new Error("Failed to add comment");
             }

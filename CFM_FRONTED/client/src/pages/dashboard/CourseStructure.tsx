@@ -12,10 +12,10 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { CourseStructureTree, TreeNode } from "@/components/CourseStructureTree";
+import { CourseStructureTree, TreeNode, calculateCompletion, countFiles } from "@/components/CourseStructureTree";
 import { EnhancedCourseFileView } from "@/components/EnhancedCourseFileView";
 import { InlineCommentDialog } from "@/components/InlineCommentDialog";
-import { Download, Save, HelpCircle, ArrowLeft, Upload, RefreshCw, Send, AlertCircle, LayoutGrid, MessageSquare } from "lucide-react";
+import { Download, Save, HelpCircle, ArrowLeft, Upload, RefreshCw, Send, AlertCircle, LayoutGrid, MessageSquare, Archive } from "lucide-react";
 import { authFetch } from "@/utils/authFetch";
 import { useToast } from "@/hooks/use-toast";
 
@@ -106,6 +106,7 @@ export default function CourseStructurePage() {
   const [showSubmitDialog, setShowSubmitDialog] = useState(false);
   const [showEnhancedView, setShowEnhancedView] = useState(false);
   const [showCommentsDialog, setShowCommentsDialog] = useState(false);
+  const [creatingRevision, setCreatingRevision] = useState(false);
 
   const loadStructure = async () => {
     if (!courseId) return;
@@ -197,7 +198,8 @@ export default function CourseStructurePage() {
         setCourseFileStatus(data.status);
         toast({
           title: "Success",
-          description: "Course file submitted for review",
+          // description: "Course file submitted for review",/
+          description: data.message,
         });
         setShowSubmitDialog(false);
       } else {
@@ -215,7 +217,96 @@ export default function CourseStructurePage() {
     }
   };
 
-  const canSubmit = courseFileStatus === "DRAFT" || courseFileStatus === "RETURNED_BY_SUBJECT_HEAD" || courseFileStatus === "RETURNED_BY_HOD";
+  const handleCreateRevision = async () => {
+    if (!courseFileId) return;
+
+    setCreatingRevision(true);
+    try {
+      const res = await authFetch(`/api/teacher/course-file/${courseFileId}/revision`, {
+        method: "POST"
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        toast({
+          title: "New Version Created",
+          description: `Version ${data.revisionNumber} is now ready for editing as a DRAFT.`,
+        });
+        // Navigate to the new course file ID
+        navigate(`/teacher/course-structure/${data.id}`, { replace: true });
+        // The useEffect will handle loading the new data
+        setRefreshKey(prev => prev + 1);
+      } else {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to create revision");
+      }
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create new revision",
+        variant: "destructive"
+      });
+    } finally {
+      setCreatingRevision(false);
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const res = await authFetch('/api/teacher/reports/export/pdf');
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Course_File_Report_${courseCode}_${new Date().getTime()}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        a.remove();
+        toast({ title: "Report Generated", description: "Your course file report has been downloaded." });
+      } else {
+        throw new Error("Failed to generate report");
+      }
+    } catch (error: any) {
+      toast({ title: "Export Error", description: error.message || "Failed to export report", variant: "destructive" });
+    }
+  };
+
+  const handleDownloadArchive = async () => {
+    if (!courseFileId) return;
+    try {
+      const res = await authFetch(`/api/archive/download/${courseFileId}`);
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Course_Archive_${courseCode || 'Portfolio'}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        a.remove();
+        toast({ title: "Archive Generated", description: "Your Course Portfolio ZIP archive is ready." });
+      } else {
+        // Try to get error message from backend
+        let errMsg = "You don't have permission or the archive is not available yet.";
+        try {
+          const errData = await res.json();
+          if (errData && errData.message) errMsg = errData.message;
+        } catch (e) { }
+
+        toast({ title: "Access Restricted", description: errMsg, variant: "destructive" });
+      }
+    } catch (err) {
+      toast({ title: "Download Failed", description: "An error occurred while generating the archive.", variant: "destructive" });
+    }
+  };
+
+  const canSubmit = courseFileStatus === "DRAFT" ||
+    courseFileStatus === "REJECTED" ||
+    courseFileStatus === "RETURNED_BY_SUBJECT_HEAD" ||
+    courseFileStatus === "RETURNED_BY_HOD";
 
   const getStatusBadge = () => {
     const statusConfig: Record<string, { className: string; label: string }> = {
@@ -225,6 +316,7 @@ export default function CourseStructurePage() {
       RETURNED_BY_SUBJECT_HEAD: { className: "bg-orange-100 text-orange-700", label: "Returned by Subject Head" },
       RETURNED_BY_HOD: { className: "bg-orange-100 text-orange-700", label: "Returned by HOD" },
       APPROVED: { className: "bg-green-100 text-green-700", label: "Approved" },
+      FINAL_APPROVED: { className: "bg-green-100 text-green-700 shadow-sm border border-green-200", label: "FINAL APPROVED" },
     };
     const config = statusConfig[courseFileStatus] || { className: "bg-gray-100", label: courseFileStatus };
     return <Badge className={config.className}>{config.label}</Badge>;
@@ -250,10 +342,9 @@ export default function CourseStructurePage() {
             <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => navigate(-1)}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
-            <h1 className="text-3xl font-bold tracking-tight">Course Structure</h1>
             {getStatusBadge()}
           </div>
-          <p className="text-muted-foreground">Manage and organize your course materials.</p>
+
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={handleRefresh}>
@@ -276,9 +367,16 @@ export default function CourseStructurePage() {
             <MessageSquare className="h-4 w-4 mr-2" />
             View Comments
           </Button>
-          <Button variant="outline">
+          <Button
+            onClick={handleDownloadArchive}
+            className="flex items-center gap-1.5 px-3 py-1 bg-slate-900 hover:bg-black text-white border-none shadow-sm hover:shadow-md transition-all duration-300 rounded-md font-medium text-xs transform hover:-translate-y-0.5 active:scale-95 h-8"
+          >
+            <Archive className="h-3.5 w-3.5" />
+            Download Archive
+          </Button>
+          <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
-            Export
+            Export PDF Report
           </Button>
           {canSubmit && (
             <Button
@@ -289,6 +387,16 @@ export default function CourseStructurePage() {
               Submit for Review
             </Button>
           )}
+          {(courseFileStatus === "APPROVED" || courseFileStatus === "FINAL_APPROVED") && (
+            <Button
+              className="bg-blue-600 hover:bg-blue-700"
+              onClick={handleCreateRevision}
+              disabled={creatingRevision}
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${creatingRevision ? 'animate-spin' : ''}`} />
+              Update New Version
+            </Button>
+          )}
         </div>
       </div>
 
@@ -297,7 +405,7 @@ export default function CourseStructurePage() {
         <Card>
           <CardContent className="pt-6">
             <div className="text-center">
-              <p className="text-2xl font-bold">0%</p>
+              <p className="text-2xl font-bold">{calculateCompletion(structure)}%</p>
               <p className="text-sm text-muted-foreground">Completion</p>
             </div>
           </CardContent>
@@ -305,7 +413,7 @@ export default function CourseStructurePage() {
         <Card>
           <CardContent className="pt-6">
             <div className="text-center">
-              <p className="text-2xl font-bold">0</p>
+              <p className="text-2xl font-bold">{countFiles(structure)}</p>
               <p className="text-sm text-muted-foreground">Total Files</p>
             </div>
           </CardContent>
@@ -344,6 +452,7 @@ export default function CourseStructurePage() {
             initialStructure={structure}
             onStructureChange={handleStructureChange}
             onRefresh={handleRefresh}
+            status={courseFileStatus}
           />
         </TabsContent>
 

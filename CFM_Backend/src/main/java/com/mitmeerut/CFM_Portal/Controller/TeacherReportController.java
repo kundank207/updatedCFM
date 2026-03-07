@@ -58,14 +58,14 @@ public class TeacherReportController {
         List<CourseFile> teacherFiles = courseFileRepository.findByCreatedById(teacher.getId());
         summary.put("courseFiles", teacherFiles.size());
 
+        // 2.5 Rejected Files
+        long rejectedCount = teacherFiles.stream()
+                .filter(f -> f.getStatus() == ApprovalStatus.REJECTED)
+                .count();
+        summary.put("rejectedFiles", rejectedCount);
+
         // 3. Documents (Total uploads by this teacher)
-        long totalUploads = 0;
-        for (CourseFile cf : teacherFiles) {
-            List<Heading> headings = headingRepository.findByCourseFileId(cf.getId());
-            for (Heading h : headings) {
-                totalUploads += documentRepository.findByHeading_Id(h.getId()).size();
-            }
-        }
+        long totalUploads = documentRepository.countByUploadedBy_Id(teacher.getId());
         summary.put("totalDocuments", totalUploads);
 
         // 4. Notifications (Unread) - Using user.getUserId() for notifications list
@@ -158,6 +158,36 @@ public class TeacherReportController {
             p.put("courseCode", cf.getCourse().getCode());
             p.put("courseTitle", cf.getCourse().getTitle());
             p.put("progress", percentage);
+            p.put("id", cf.getId());
+            p.put("status", cf.getStatus().name());
+
+            // Determine Current Location
+            String location = "Draft";
+            if (cf.getStatus() == ApprovalStatus.SUBMITTED) {
+                // Find Subject Head name
+                Optional<CourseTeacher> shMatch = courseTeacherRepository
+                        .findByCourseIdAndIsSubjectHeadTrue(cf.getCourse().getId()).stream()
+                        .filter(ct -> {
+                            if (ct.getAcademicYear() == null || cf.getAcademicYear() == null)
+                                return false;
+                            return ct.getAcademicYear().trim().replaceAll("[^0-9]", "")
+                                    .startsWith(cf.getAcademicYear().trim().replaceAll("[^0-9]", "").substring(0, 4));
+                        })
+                        .findFirst();
+                location = shMatch.isPresent() ? "Subject Head (" + shMatch.get().getTeacher().getName() + ")"
+                        : "Subject Head";
+            } else if (cf.getStatus() == ApprovalStatus.UNDER_REVIEW_HOD) {
+                String hodName = cf.getCourse().getProgram().getDepartment().getHod() != null
+                        ? cf.getCourse().getProgram().getDepartment().getHod().getName()
+                        : "HOD";
+                location = "HOD (" + hodName + ")";
+            } else if (cf.getStatus() == ApprovalStatus.APPROVED) {
+                location = "Fully Approved";
+            } else if (cf.getStatus() == ApprovalStatus.REJECTED) {
+                location = "Returned (Correction Required)";
+            }
+            p.put("currentLocation", location);
+
             progressList.add(p);
         }
 
@@ -167,21 +197,31 @@ public class TeacherReportController {
     /**
      * Monthly Uploads for Reports
      */
+    /**
+     * Monthly Uploads for Reports (Dynamic Last 6 Months)
+     */
     @GetMapping("/reports/monthly-uploads")
     public ResponseEntity<List<Map<String, Object>>> getMonthlyUploads(
             @AuthenticationPrincipal CustomUserDetails user) {
         Teacher teacher = user.getTeacher();
         List<Document> docs = getTeacherDocuments(teacher);
 
-        String[] months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun" };
+        // Dynamic last 6 months
+        LocalDateTime now = LocalDateTime.now();
         Map<String, Long> monthlyCounts = new LinkedHashMap<>();
-        for (String m : months)
-            monthlyCounts.put(m, 0L);
 
+        for (int i = 5; i >= 0; i--) {
+            String monthName = now.minusMonths(i).getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+            monthlyCounts.put(monthName, 0L);
+        }
+
+        LocalDateTime sixMonthsAgo = now.minusMonths(6);
         for (Document doc : docs) {
-            String monthName = doc.getUploadedAt().getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
-            if (monthlyCounts.containsKey(monthName)) {
-                monthlyCounts.put(monthName, monthlyCounts.get(monthName) + 1);
+            if (doc.getUploadedAt().isAfter(sixMonthsAgo)) {
+                String monthName = doc.getUploadedAt().getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+                if (monthlyCounts.containsKey(monthName)) {
+                    monthlyCounts.put(monthName, monthlyCounts.get(monthName) + 1);
+                }
             }
         }
 
@@ -246,9 +286,13 @@ public class TeacherReportController {
 
         List<Map<String, Object>> stats = new ArrayList<>();
         for (CourseFile cf : files) {
-            long docCount = headingRepository.findByCourseFileId(cf.getId()).stream()
-                    .mapToLong(h -> documentRepository.findByHeading_Id(h.getId()).size())
-                    .sum();
+            // optimized: get all headings for this file in one go
+            List<Heading> headings = headingRepository.findByCourseFileId(cf.getId());
+            long docCount = 0;
+            if (!headings.isEmpty()) {
+                List<Long> headingIds = headings.stream().map(Heading::getId).collect(Collectors.toList());
+                docCount = documentRepository.countByHeading_IdIn(headingIds);
+            }
 
             Map<String, Object> s = new HashMap<>();
             s.put("courseCode", cf.getCourse().getCode());
@@ -402,14 +446,6 @@ public class TeacherReportController {
     // --- Helpers ---
 
     private List<Document> getTeacherDocuments(Teacher teacher) {
-        List<CourseFile> files = courseFileRepository.findByCreatedById(teacher.getId());
-        List<Document> docs = new ArrayList<>();
-        for (CourseFile cf : files) {
-            List<Heading> headings = headingRepository.findByCourseFileId(cf.getId());
-            for (Heading h : headings) {
-                docs.addAll(documentRepository.findByHeading_Id(h.getId()));
-            }
-        }
-        return docs;
+        return documentRepository.findByUploadedBy_Id(teacher.getId());
     }
 }

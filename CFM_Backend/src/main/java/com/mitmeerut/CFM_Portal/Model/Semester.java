@@ -6,25 +6,27 @@ import org.hibernate.annotations.OnDeleteAction;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "Semester")
+@Table(name = "Semester", uniqueConstraints = {
+		@UniqueConstraint(columnNames = { "semester_number", "branch_id" })
+})
 public class Semester {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
-    private Integer semester_number;
-    private String label;
+	private Integer semester_number;
+	private String label;
 
-    @ManyToOne
-    @JoinColumn(name = "program_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private Program program;
+	@ManyToOne
+	@JoinColumn(name = "program_id")
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private Program program;
 
-    @ManyToOne
-    @JoinColumn(name = "branch_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private Branch branch;
+	@ManyToOne
+	@JoinColumn(name = "branch_id")
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private Branch branch;
 
 	public Long getId() {
 		return id;
@@ -66,6 +68,4 @@ public class Semester {
 		this.branch = branch;
 	}
 
-   
 }
-

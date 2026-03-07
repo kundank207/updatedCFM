@@ -20,6 +20,9 @@ interface Course {
   title: string;
   academicYear: string;
   section: string;
+  hasTheory: boolean;
+  hasLab: boolean;
+  hasProject: boolean;
 }
 
 interface HeadingItem {
@@ -30,7 +33,8 @@ interface HeadingItem {
 interface Template {
   id: number;
   name: string;
-  type: string;
+  templateType: string;
+  sectionsCount: number;
   structure: HeadingItem[];
 }
 
@@ -47,19 +51,22 @@ export default function TemplateSelectionPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<number | null>(null);
   const [viewTemplate, setViewTemplate] = useState<Template | null>(null);
   const [isApplying, setIsApplying] = useState(false);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [previousFiles, setPreviousFiles] = useState<any[]>([]);
+  const [showReuseDialog, setShowReuseDialog] = useState(false);
 
   /* ================= LOAD DATA ================= */
 
   useEffect(() => {
     loadCourses();
-    loadTemplates();
   }, []);
 
   const loadCourses = async () => {
     try {
       const res = await authFetch("/api/teacher/my-courses");
       if (!res.ok) throw new Error();
-      setCourses(await res.json());
+      const data = await res.json();
+      setCourses(data);
     } catch {
       toast({
         title: "Error",
@@ -69,18 +76,48 @@ export default function TemplateSelectionPage() {
     }
   };
 
-  const loadTemplates = async () => {
+  useEffect(() => {
+    if (selectedCourse) {
+      checkPreviousFiles();
+      loadTemplates(selectedCourse);
+    } else {
+      setPreviousFiles([]);
+      setTemplates([]);
+      setSelectedTemplate(null);
+    }
+  }, [selectedCourse]);
+
+  const checkPreviousFiles = async () => {
+    const course = courses.find(c => String(c.courseId) === selectedCourse);
+    if (!course) return;
+
     try {
-      const res = await authFetch("/api/teacher/templates");
+      const res = await authFetch(`/api/teacher/course-files/previous?course_id=${course.courseId}&academic_year=${course.academicYear}`);
+      if (res.ok) {
+        const data = await res.json();
+        setPreviousFiles(data);
+        if (data.length > 0) {
+          setShowReuseDialog(true);
+        }
+      }
+    } catch (err) {
+      console.error("Error checking previous files", err);
+    }
+  };
+
+  const loadTemplates = async (courseId: string) => {
+    setLoadingTemplates(true);
+    try {
+      const res = await authFetch(`/api/teacher/templates?course_id=${courseId}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
 
-      // Parse the JSON structure like HOD side does
       const formatted = data.map((t: any) => {
-        let parsed = { type: "UNKNOWN", headings: [] as HeadingItem[] };
+        let structureHeadings: HeadingItem[] = [];
         try {
           if (t.structure && typeof t.structure === "string") {
-            parsed = JSON.parse(t.structure);
+            const parsed = JSON.parse(t.structure);
+            structureHeadings = Array.isArray(parsed.headings) ? parsed.headings : [];
           }
         } catch (e) {
           console.error("Failed to parse template structure", t);
@@ -89,18 +126,28 @@ export default function TemplateSelectionPage() {
         return {
           id: t.id,
           name: t.name,
-          type: parsed.type || "UNKNOWN",
-          structure: Array.isArray(parsed.headings) ? parsed.headings : [],
+          templateType: t.templateType,
+          sectionsCount: t.sectionsCount || 0,
+          structure: structureHeadings,
         };
       });
 
       setTemplates(formatted);
+
+      // Auto-select if only one template exists
+      if (formatted.length === 1) {
+        setSelectedTemplate(formatted[0].id);
+      } else {
+        setSelectedTemplate(null);
+      }
     } catch {
       toast({
         title: "Error",
-        description: "Unable to load templates",
+        description: "Unable to load templates for this course",
         variant: "destructive",
       });
+    } finally {
+      setLoadingTemplates(false);
     }
   };
 
@@ -146,6 +193,33 @@ export default function TemplateSelectionPage() {
         description: err.message,
         variant: "destructive",
       });
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
+  const handleReuseFile = async (previousFileId: number) => {
+    const course = courses.find(c => String(c.courseId) === selectedCourse);
+    if (!course) return;
+
+    setIsApplying(true);
+    try {
+      const res = await authFetch("/api/teacher/course-files/reuse", {
+        method: "POST",
+        body: JSON.stringify({
+          previousFileId,
+          newCourseId: course.courseId,
+          academicYear: course.academicYear,
+          section: course.section
+        })
+      });
+
+      if (!res.ok) throw new Error("Failed to reuse course file");
+      const data = await res.json();
+      setShowReuseDialog(false);
+      navigate(`/teacher/course-structure/${data.id}`);
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
     } finally {
       setIsApplying(false);
     }
@@ -215,12 +289,38 @@ export default function TemplateSelectionPage() {
                   Step 2: Choose a Template
                 </CardTitle>
                 <CardDescription>
-                  Templates from your department
+                  Templates matching your course components
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
+                {!selectedCourse && (
+                  <p className="text-sm text-muted-foreground italic py-4 text-center border-2 border-dashed rounded-lg">
+                    Select a course first to see available templates
+                  </p>
+                )}
+
+                {selectedCourse && loadingTemplates && (
+                  <div className="flex justify-center py-8">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                  </div>
+                )}
+
+                {selectedCourse && !loadingTemplates && templates.length === 0 && (
+                  <p className="text-sm text-destructive py-4 text-center border-2 border-dashed border-destructive/20 rounded-lg">
+                    No templates found for this course's department/components.
+                  </p>
+                )}
+
                 {templates.map((t) => {
-                  const structureArr = Array.isArray(t.structure) ? t.structure : [];
+                  const getBadgeColor = (type: string) => {
+                    switch (type) {
+                      case 'THEORY': return "bg-blue-600 hover:bg-blue-700";
+                      case 'LAB': return "bg-purple-600 hover:bg-purple-700";
+                      case 'PROJECT': return "bg-orange-600 hover:bg-orange-700";
+                      default: return "bg-gray-600";
+                    }
+                  };
+
                   return (
                     <div
                       key={t.id}
@@ -232,20 +332,22 @@ export default function TemplateSelectionPage() {
                     >
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                          <Badge
-                            variant={t.type === 'LAB' ? "secondary" : "default"}
-                            className={t.type === 'THEORY' ? "bg-green-600" : t.type === 'LAB' ? "bg-purple-600 text-white" : ""}
-                          >
-                            {t.type}
+                          <Badge className={`${getBadgeColor(t.templateType)} text-white`}>
+                            {t.templateType}
                           </Badge>
                           <div>
                             <p className="font-medium text-sm">{t.name}</p>
                             <p className="text-xs text-muted-foreground">
-                              {structureArr.length} sections
+                              {t.sectionsCount} Sections | {t.structure.length} Headings
                             </p>
                           </div>
                         </div>
-                        <Badge variant="outline">Template</Badge>
+                        <Button variant="ghost" size="sm" onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTemplate(t.id);
+                        }}>
+                          {selectedTemplate === t.id ? 'Selected' : 'Select'}
+                        </Button>
                       </div>
                     </div>
                   );
@@ -343,6 +445,42 @@ export default function TemplateSelectionPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* REUSE DIALOG */}
+      <Dialog open={showReuseDialog} onOpenChange={setShowReuseDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reuse Previous Content?</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="p-4 bg-blue-50 rounded-lg flex gap-3 border border-blue-100">
+              <AlertCircle className="h-5 w-5 text-blue-600 shrink-0" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-blue-900">Previous course file is available.</p>
+                <p className="text-xs text-blue-700">Do you want to reuse its structure and documents for the new academic year?</p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Available Files:</p>
+              {previousFiles.map((pf) => (
+                <div key={pf.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted transition-colors">
+                  <div>
+                    <p className="text-sm font-semibold">{pf.academicYear} ({pf.section})</p>
+                    <p className="text-[10px] text-muted-foreground italic">Status: {pf.status}</p>
+                  </div>
+                  <Button size="sm" onClick={() => handleReuseFile(pf.id)}>Reuse This</Button>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-between gap-3 pt-2">
+            <Button variant="ghost" onClick={() => setShowReuseDialog(false)}>
+              Start New Instead
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

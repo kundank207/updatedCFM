@@ -6,7 +6,9 @@ import org.hibernate.annotations.OnDeleteAction;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "Branch")
+@Table(name = "Branch", uniqueConstraints = {
+        @UniqueConstraint(columnNames = { "name", "program_id" })
+})
 public class Branch {
 
     @Id
@@ -22,14 +24,31 @@ public class Branch {
     private Program program;
 
     // Getters & Setters
-    public Long getId() { return id; }
+    public Long getId() {
+        return id;
+    }
 
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+    public String getName() {
+        return name;
+    }
 
-    public String getCode() { return code; }
-    public void setCode(String code) { this.code = code; }
+    public void setName(String name) {
+        this.name = name;
+    }
 
-    public Program getProgram() { return program; }
-    public void setProgram(Program program) { this.program = program; }
+    public String getCode() {
+        return code;
+    }
+
+    public void setCode(String code) {
+        this.code = code;
+    }
+
+    public Program getProgram() {
+        return program;
+    }
+
+    public void setProgram(Program program) {
+        this.program = program;
+    }
 }
